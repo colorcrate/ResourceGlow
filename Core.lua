@@ -139,7 +139,7 @@ function addon:GetIntensity(powerType)
 			end
 		end
 	end
-	return 0.18
+	return 0
 end
 
 function addon:ShouldShow()

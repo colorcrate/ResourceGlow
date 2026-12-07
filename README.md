@@ -12,9 +12,9 @@ Open **Esc > Options > AddOns > ResourceGlow**, or type `/rg`. Changes apply imm
 - Set the width and height, or click **Move / Resize** to drag the glow or its lower-right handle. Click **Done** to lock it in place.
 - Open **Profiles** under ResourceGlow to save a named snapshot or load an existing one. Profiles are shared across characters on your account. Load a snapshot, try changes, and choose **Update profile** when you want to save over it.
 
-With no configured ability ready, a low ember remains visible. The first, second, and third ready breakpoints raise the glow to about 33%, 66%, and 100% intensity. Breakpoints are ranked by slot, so a ready third spell sets the strongest level even if earlier spells are unavailable.
+The glow stays visible when no configured ability is ready. The first, second, and third breakpoints add about one-third, two-thirds, or all of the available brightness boost. The highest usable slot wins.
 
-The glow fades softly at the edges. Embers drift in the selected direction. Mana drifts steadily, energy flickers quickly, and rage surges with heavier embers. Other power types use their resource color and stay at ember intensity.
+The glow fades softly at the edges. Embers drift in the selected direction. Mana drifts steadily, energy flickers quickly, and rage surges with heavier embers. Other power types use their resource color at idle brightness.
 
 ## Compatibility
 

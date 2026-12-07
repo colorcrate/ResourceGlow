@@ -38,8 +38,9 @@ local function animate(frame, elapsed)
 	if not direction.vertical then across, along = height, width end
 
 	local pulse = 1 - style.pulse * (0.5 - 0.5 * math.sin(time * style.speed * 7))
-	frame.field:SetAlpha(intensity * 0.68 * pulse)
-	local brightness = (0.17 + intensity * 0.58) * pulse
+	-- Breakpoints add brightness on top of a visible idle glow.
+	frame.field:SetAlpha((0.42 + 0.58 * intensity) * pulse)
+	local brightness = (0.52 + 0.42 * intensity) * pulse
 	local maxSize = math.min(width, height) * 0.18
 	local sizeScale = math.min(1, math.min(width, height) / 180)
 	for index, mote in ipairs(frame.motes) do
@@ -77,7 +78,7 @@ local function createVisual(parent)
 			lane = ((index * 0.618034) % 1 - 0.5) * 0.86,
 			phase = (index * 0.381966) % 1,
 			speed = 0.65 + ((index * 7) % 13) * 0.047,
-			size = 7 + ((index * 3) % 11),
+			size = 9 + ((index * 3) % 11),
 			stretch = 1.05 + (index % 5) * 0.095,
 			brightness = 0.61 + (index % 7) * 0.062,
 		}

@@ -154,7 +154,7 @@ local function createBreakpoints(panel)
 		page:SetSize(330, 125)
 		pages[index] = page
 		fields[id] = {}
-		label(page, "Enter spell names or IDs. The highest usable slot sets the brightness.", 0, 0, "GameFontHighlightSmall")
+		label(page, "Enter spell names or IDs. The highest usable slot sets the brightness boost.", 0, 0, "GameFontHighlightSmall")
 		for slot, percent in ipairs({ "33%", "66%", "100%" }) do
 			local y = -25 - (slot - 1) * 32
 			local spell = input(page, 246, 72, y)

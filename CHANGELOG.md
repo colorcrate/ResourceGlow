@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.2.2
+
+- bugfix: Brightened the glow and embers, especially when no ability is ready.
+
 ## 0.2.1
 
 - bugfix: The glow fades at the edges and stays brightest down the middle.
