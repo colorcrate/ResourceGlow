@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: ResourceGlow
+## Notes: An animated, resource-aware spell readiness glow.
+## Author: colorcrate
+## Version: 0.1.0
+## SavedVariables: ResourceGlowDB
+
+Core.lua
+Visuals.lua
+Options.lua

@@ -1,0 +1,53 @@
+name: Validate and package
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Lua 5.1 syntax checker
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes lua5.1
+      - name: Validate addon and release tag
+        env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          if [ -n "$RELEASE_TAG" ]; then
+            python scripts/validate.py --tag "$RELEASE_TAG" --require-lua
+          else
+            python scripts/validate.py --require-lua
+          fi
+      - name: Build reproducible archive
+        run: |
+          python scripts/build.py
+          first="$(sha256sum dist/ResourceGlow-*.zip | cut -d' ' -f1)"
+          python scripts/build.py
+          second="$(sha256sum dist/ResourceGlow-*.zip | cut -d' ' -f1)"
+          test "$first" = "$second"
+          echo "Archive SHA-256: $second"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ResourceGlow-${{ github.ref_name }}
+          path: dist/ResourceGlow-*.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish to CurseForge when configured
+        if: ${{ github.ref_type == 'tag' }}
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+        run: python scripts/publish_curseforge.py
