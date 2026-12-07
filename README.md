@@ -14,7 +14,7 @@ Open **Esc > Options > AddOns > ResourceGlow**, or type `/rg`. Changes apply imm
 
 With no configured ability ready, a low ember remains visible. The first, second, and third ready breakpoints raise the glow to about 33%, 66%, and 100% intensity. Breakpoints are ranked by slot, so a ready third spell sets the strongest level even if earlier spells are unavailable.
 
-The glow uses built-in textures, with moving streaks and sparks that follow the selected direction. Mana drifts steadily, energy flickers quickly, and rage surges with heavier embers. Other power types use their resource color and stay at ember intensity.
+The glow fades softly at the edges. Embers drift in the selected direction. Mana drifts steadily, energy flickers quickly, and rage surges with heavier embers. Other power types use their resource color and stay at ember intensity.
 
 ## Compatibility
 
@@ -32,5 +32,7 @@ Requires Python 3.11+ for packaging and validation. A Lua 5.1 compiler (`luac5.1
 python scripts/validate.py
 python scripts/build.py
 ```
+
+Run `python scripts/generate_textures.py` to regenerate the bundled glow and ember textures after editing their shapes.
 
 The release ZIP is written to `dist/ResourceGlow-<version>.zip`. Development scripts and Git files are excluded from the package. GitHub Actions checks changes, verifies tagged versions, and builds the same deterministic archive. To enable CurseForge uploads after the project is approved, add the numeric project ID as the repository Actions variable `CURSEFORGE_PROJECT_ID` and add an author API token as the `CF_API_TOKEN` Actions secret. Disable CurseForge's native automatic packager to prevent duplicate files.

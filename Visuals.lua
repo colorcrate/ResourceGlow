@@ -1,89 +1,85 @@
-local _, addon = ...
+local addonName, addon = ...
 
+local media = "Interface\\AddOns\\" .. addonName .. "\\Media\\"
+-- Texture corners in upper-left, lower-left, upper-right, lower-right order.
 local directions = {
-	UP = { axis = "VERTICAL", sign = 1 },
-	DOWN = { axis = "VERTICAL", sign = -1 },
-	LEFT = { axis = "HORIZONTAL", sign = -1 },
-	RIGHT = { axis = "HORIZONTAL", sign = 1 },
+	UP = { vertical = true, sign = 1, coords = { 0, 0, 0, 1, 1, 0, 1, 1 } },
+	DOWN = { vertical = true, sign = -1, coords = { 1, 1, 1, 0, 0, 1, 0, 0 } },
+	LEFT = { vertical = false, sign = -1, coords = { 1, 0, 0, 0, 1, 1, 0, 1 } },
+	RIGHT = { vertical = false, sign = 1, coords = { 0, 1, 1, 1, 0, 0, 1, 0 } },
 }
 
 local styles = {
-	[0] = { speed = 0.34, pulse = 0.13, length = 1.20, flicker = 0.9 }, -- Mana drifts.
-	[1] = { speed = 0.48, pulse = 0.40, length = 1.00, flicker = 1.5 }, -- Rage surges.
-	[3] = { speed = 0.90, pulse = 0.25, length = 0.75, flicker = 2.8 }, -- Energy flickers.
+	[0] = { speed = 0.24, pulse = 0.08, size = 1.00, shimmer = 0.7 }, -- Mana drifts.
+	[1] = { speed = 0.32, pulse = 0.21, size = 1.25, shimmer = 1.0 }, -- Rage surges.
+	[3] = { speed = 0.53, pulse = 0.12, size = 0.85, shimmer = 1.8 }, -- Energy flickers.
 }
-local defaultStyle = { speed = 0.45, pulse = 0.20, length = 1, flicker = 1.2 }
+local defaultStyle = { speed = 0.30, pulse = 0.10, size = 1, shimmer = 0.9 }
 
-local function gradientTexture(frame, layer)
+local function lightTexture(frame, layer, file)
 	local texture = frame:CreateTexture(nil, layer)
-	texture:SetColorTexture(1, 1, 1, 1)
+	texture:SetTexture(media .. file)
 	texture:SetBlendMode("ADD")
+	texture:SetSnapToPixelGrid(false)
+	texture:SetTexelSnappingBias(0)
+	texture:SetAlpha(0)
 	return texture
-end
-
-local function place(texture, frame, vertical, cross, along, acrossSize, alongSize)
-	if vertical then
-		texture:SetPoint("CENTER", frame, "CENTER", cross, along)
-		texture:SetSize(acrossSize, alongSize)
-	else
-		texture:SetPoint("CENTER", frame, "CENTER", along, cross)
-		texture:SetSize(alongSize, acrossSize)
-	end
 end
 
 local function animate(frame, elapsed)
 	frame.time = frame.time + elapsed
 	local direction, style, intensity = frame.direction, frame.style, frame.intensity
 	if not direction then return end
+	frame.flowTime = frame.flowTime + elapsed * style.speed
 	local time = frame.time
-	local vertical = direction.axis == "VERTICAL"
 	local width, height = frame:GetSize()
 	if width <= 0 or height <= 0 then return end
 	local across, along = width, height
-	if not vertical then across, along = height, width end
+	if not direction.vertical then across, along = height, width end
 
-	local pulse = 1 - style.pulse * (0.5 - 0.5 * math.sin(time * style.speed * 8))
-	frame.field:SetAlpha(intensity * (0.65 + 0.30 * pulse))
-	local brightness = (0.22 + intensity * 0.78) * pulse
+	local pulse = 1 - style.pulse * (0.5 - 0.5 * math.sin(time * style.speed * 7))
+	frame.field:SetAlpha(intensity * 0.68 * pulse)
+	local brightness = (0.17 + intensity * 0.58) * pulse
+	local maxSize = math.min(width, height) * 0.18
+	local sizeScale = math.min(1, math.min(width, height) / 180)
 	for index, mote in ipairs(frame.motes) do
-		local progress = (time * style.speed * mote.speed + mote.phase) % 1
-		local cross = (mote.lane + 0.042 * math.sin(time * 1.7 + index)) * across
-		local halfLength = along * mote.length * style.length * 0.5
-		local position = direction.sign * (progress - 0.5) * (along - 2 * halfLength)
-		local thickness = math.max(1, math.min(across * mote.width, 10))
-		local fade = math.sin(progress * math.pi)
-		local flicker = 0.72 + 0.28 * math.sin(time * style.flicker * 6 + index)
-		local alpha = fade * flicker * brightness
+		local progress = (frame.flowTime * mote.speed + mote.phase) % 1
+		local diameter = math.min(maxSize, mote.size * sizeScale * style.size)
+		local length = diameter * mote.stretch
+		local drift = mote.lane * (0.60 + 0.38 * progress) + 0.047 * math.sin(time * mote.speed + index)
+		local cross = drift * (across - diameter)
+		local travel = progress * (0.80 + 0.20 * progress)
+		local position = (travel - 0.5) * (along - length) * direction.sign
+		local fade = math.sin(progress * math.pi) ^ 1.6
+		local shimmer = 0.77 + 0.23 * math.sin(time * style.shimmer * mote.speed * 4 + index)
 
-		place(mote.first, frame, vertical, cross, position - halfLength * 0.5, thickness, halfLength)
-		place(mote.second, frame, vertical, cross, position + halfLength * 0.5, thickness, halfLength)
-		mote.first:SetAlpha(alpha * 0.55)
-		mote.second:SetAlpha(alpha * 0.55)
-		local sparkSize = math.min(across * 0.18, 2 * halfLength, math.max(6, thickness * 2.5))
-		place(mote.spark, frame, vertical, cross, position, sparkSize, sparkSize)
-		mote.spark:SetAlpha(alpha * 0.88)
+		if direction.vertical then
+			mote.texture:SetPoint("CENTER", frame, "CENTER", cross, position)
+			mote.texture:SetSize(diameter, length)
+		else
+			mote.texture:SetPoint("CENTER", frame, "CENTER", position, cross)
+			mote.texture:SetSize(length, diameter)
+		end
+		mote.texture:SetAlpha(brightness * fade * shimmer * mote.brightness)
 	end
 end
 
 local function createVisual(parent)
 	local frame = CreateFrame("Frame", nil, parent)
 	frame.time = 0
-	frame.field = gradientTexture(frame, "BACKGROUND")
+	frame.flowTime = 0
+	frame.field = lightTexture(frame, "BACKGROUND", "Glow.tga")
 	frame.field:SetAllPoints()
 	frame.motes = {}
-	for index = 1, 7 do
-		local spark = frame:CreateTexture(nil, "OVERLAY")
-		spark:SetTexture("Interface\\Cooldown\\star4")
-		spark:SetBlendMode("ADD")
+	for index = 1, 14 do
 		frame.motes[index] = {
-			first = gradientTexture(frame, "ARTWORK"),
-			second = gradientTexture(frame, "ARTWORK"),
-			spark = spark,
-			lane = ((index * 5) % 7 - 3) * 0.118,
-			phase = (index * 0.38) % 1,
-			speed = 0.36 + (index % 3) * 0.11,
-			length = 0.13 + (index % 4) * 0.058,
-			width = 0.011 + (index % 3) * 0.009,
+			texture = lightTexture(frame, "ARTWORK", "Ember.tga"),
+			lane = ((index * 0.618034) % 1 - 0.5) * 0.86,
+			phase = (index * 0.381966) % 1,
+			speed = 0.65 + ((index * 7) % 13) * 0.047,
+			size = 7 + ((index * 3) % 11),
+			stretch = 1.05 + (index % 5) * 0.095,
+			brightness = 0.61 + (index % 7) * 0.062,
 		}
 	end
 	frame:SetScript("OnUpdate", animate)
@@ -92,24 +88,21 @@ local function createVisual(parent)
 end
 
 function addon:SetGlowState(frame, direction, powerType, color, intensity)
-	local axis = directions[direction]
+	local orientation = directions[direction]
+	local previousIntensity = frame.intensity
 	frame.intensity = intensity
-	if frame.direction == axis and frame.color == color and frame.powerType == powerType then return end
-	frame.direction, frame.color, frame.powerType = axis, color, powerType
+	if frame.direction == orientation and frame.color == color and frame.powerType == powerType then
+		if intensity ~= previousIntensity then animate(frame, 0) end
+		return
+	end
+	frame.direction, frame.color, frame.powerType = orientation, color, powerType
 	frame.style = styles[powerType] or defaultStyle
 	local r, g, b = unpack(color)
-	local transparent = CreateColor(r, g, b, 0)
-	local fieldColor = CreateColor(r, g, b, 0.56)
-	local streakColor = CreateColor(r, g, b, 0.90)
-	if axis.sign == 1 then
-		frame.field:SetGradient(axis.axis, fieldColor, transparent)
-	else
-		frame.field:SetGradient(axis.axis, transparent, fieldColor)
-	end
+	frame.field:SetTexCoord(unpack(orientation.coords))
+	frame.field:SetVertexColor(r, g, b)
 	for _, mote in ipairs(frame.motes) do
-		mote.first:SetGradient(axis.axis, transparent, streakColor)
-		mote.second:SetGradient(axis.axis, streakColor, transparent)
-		mote.spark:SetVertexColor(r, g, b)
+		mote.texture:SetTexCoord(unpack(orientation.coords))
+		mote.texture:SetVertexColor(0.34 + 0.66 * r, 0.34 + 0.66 * g, 0.34 + 0.66 * b)
 	end
 	animate(frame, 0)
 end

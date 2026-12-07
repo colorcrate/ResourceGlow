@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.2.1
+
+- bugfix: The glow fades at the edges and stays brightest down the middle.
+- Replaced sharp streaks with soft embers that drift and fade.
+
 ## 0.2.0
 
 - Moved controls to Esc > Options > AddOns. Changes apply as you edit, with an animated preview.
