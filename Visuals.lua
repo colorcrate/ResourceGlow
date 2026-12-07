@@ -16,6 +16,13 @@ local styles = {
 }
 local defaultStyle = { speed = 0.30, pulse = 0.10, size = 1, shimmer = 0.9 }
 
+local strikeTime = 0.36
+local lightningBolts = {
+	{ delay = 0.000, lane = -0.20, reach = 0.69, brightness = 0.90 },
+	{ delay = 0.028, lane = 0.08, reach = 0.91, brightness = 1.00, mirrored = true },
+	{ delay = 0.060, lane = 0.27, reach = 0.53, brightness = 0.72 },
+}
+
 local function lightTexture(frame, layer, file)
 	local texture = frame:CreateTexture(nil, layer)
 	texture:SetTexture(media .. file)
@@ -24,6 +31,37 @@ local function lightTexture(frame, layer, file)
 	texture:SetTexelSnappingBias(0)
 	texture:SetAlpha(0)
 	return texture
+end
+
+local function clearLightning(frame)
+	frame.strikeStart = nil
+	for _, texture in ipairs(frame.bolts) do texture:SetAlpha(0) end
+end
+
+local function animateLightning(frame, direction, across, along)
+	local elapsed = frame.time - frame.strikeStart
+	if elapsed >= strikeTime + lightningBolts[#lightningBolts].delay then
+		clearLightning(frame)
+		return
+	end
+	for index, bolt in ipairs(lightningBolts) do
+		local texture = frame.bolts[index]
+		local age = math.max(0, elapsed - bolt.delay)
+		local rise = math.min(1, age / 0.075)
+		local fade = math.max(0, 1 - (age / strikeTime)) ^ 2
+		local width = math.min(across * 0.37, along * 0.45)
+		local length = along * bolt.reach * (0.18 + 0.82 * rise)
+		local cross = across * bolt.lane
+		local position = (length - along) * 0.5 * direction.sign
+		if direction.vertical then
+			texture:SetPoint("CENTER", frame, "CENTER", cross, position)
+			texture:SetSize(width, length)
+		else
+			texture:SetPoint("CENTER", frame, "CENTER", position, cross)
+			texture:SetSize(length, width)
+		end
+		texture:SetAlpha(bolt.brightness * fade * math.min(1, age / 0.035))
+	end
 end
 
 local function animate(frame, elapsed)
@@ -63,6 +101,7 @@ local function animate(frame, elapsed)
 		end
 		mote.texture:SetAlpha(brightness * fade * shimmer * mote.brightness)
 	end
+	if frame.strikeStart then animateLightning(frame, direction, across, along) end
 end
 
 local function createVisual(parent)
@@ -83,8 +122,18 @@ local function createVisual(parent)
 			brightness = 0.61 + (index % 7) * 0.062,
 		}
 	end
+	frame.bolts = {}
+	for index = 1, #lightningBolts do
+		local texture = lightTexture(frame, "OVERLAY", "Lightning.tga")
+		texture:SetVertexColor(1, 0.92, 0.67)
+		frame.bolts[index] = texture
+	end
 	frame:SetScript("OnUpdate", animate)
 	frame:SetScript("OnSizeChanged", function(self) animate(self, 0) end)
+	frame:SetScript("OnHide", function(self)
+		clearLightning(self)
+		self.energyCharged = false
+	end)
 	return frame
 end
 
@@ -92,6 +141,13 @@ function addon:SetGlowState(frame, direction, powerType, color, intensity)
 	local orientation = directions[direction]
 	local previousIntensity = frame.intensity
 	frame.intensity = intensity
+	local energyCharged = powerType == self.energyPower and intensity == 1
+	if energyCharged and not frame.energyCharged and not frame.strikeStart then
+		frame.strikeStart = frame.time
+	elseif powerType ~= self.energyPower and frame.strikeStart then
+		clearLightning(frame)
+	end
+	frame.energyCharged = energyCharged
 	if frame.direction == orientation and frame.color == color and frame.powerType == powerType then
 		if intensity ~= previousIntensity then animate(frame, 0) end
 		return
@@ -104,6 +160,16 @@ function addon:SetGlowState(frame, direction, powerType, color, intensity)
 	for _, mote in ipairs(frame.motes) do
 		mote.texture:SetTexCoord(unpack(orientation.coords))
 		mote.texture:SetVertexColor(0.34 + 0.66 * r, 0.34 + 0.66 * g, 0.34 + 0.66 * b)
+	end
+	local coords = orientation.coords
+	for index, bolt in ipairs(lightningBolts) do
+		local texture = frame.bolts[index]
+		if bolt.mirrored then
+			texture:SetTexCoord(1 - coords[1], coords[2], 1 - coords[3], coords[4],
+				1 - coords[5], coords[6], 1 - coords[7], coords[8])
+		else
+			texture:SetTexCoord(unpack(coords))
+		end
 	end
 	animate(frame, 0)
 end

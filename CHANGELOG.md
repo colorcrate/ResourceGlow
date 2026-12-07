@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.2.4
+
+- Added a brief directional lightning burst when the Energy glow reaches full brightness.
+
 ## 0.2.3
 
 - An empty 100% Energy breakpoint now reaches full brightness when your energy bar fills.

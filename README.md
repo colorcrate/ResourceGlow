@@ -13,7 +13,7 @@ Open **Esc > Options > AddOns > ResourceGlow**, or type `/rg`. Changes apply imm
 - Open **Profiles** under ResourceGlow to save a named snapshot or load an existing one. Profiles are shared across characters on your account. Load a snapshot, try changes, and choose **Update profile** when you want to save over it.
 
 The glow stays visible when no configured ability is ready. The first, second, and third breakpoints add about one-third, two-thirds, or all of the available brightness boost. The highest usable slot wins.
-Leave the **Energy** tab's **100%** slot empty to get the full boost when your energy bar fills.
+Leave the **Energy** tab's **100%** slot empty to get the full boost when your energy bar fills. The full Energy boost starts with a brief lightning burst in the selected direction.
 
 The glow fades softly at the edges. Embers drift in the selected direction. Mana drifts steadily, energy flickers quickly, and rage surges with heavier embers. Other power types use their resource color at idle brightness.
 
@@ -34,6 +34,6 @@ python scripts/validate.py
 python scripts/build.py
 ```
 
-Run `python scripts/generate_textures.py` to regenerate the bundled glow and ember textures after editing their shapes.
+Run `python scripts/generate_textures.py` to regenerate the bundled effect textures after editing their shapes.
 
 The release ZIP is written to `dist/ResourceGlow-<version>.zip`. Development scripts and Git files are excluded from the package. GitHub Actions checks changes, verifies tagged versions, and builds the same deterministic archive. To enable CurseForge uploads after the project is approved, add the numeric project ID as the repository Actions variable `CURSEFORGE_PROJECT_ID` and add an author API token as the `CF_API_TOKEN` Actions secret. Disable CurseForge's native automatic packager to prevent duplicate files.
