@@ -2,7 +2,7 @@
 ## Title: ResourceGlow
 ## Notes: An animated, resource-aware spell readiness glow.
 ## Author: colorcrate
-## Version: 0.2.2
+## Version: 0.2.3
 ## SavedVariables: ResourceGlowDB
 
 Core.lua

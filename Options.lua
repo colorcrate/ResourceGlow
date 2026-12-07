@@ -127,7 +127,7 @@ local function createBreakpoints(panel)
 	label(panel, "Breakpoint abilities", 16, -246, "GameFontNormalLarge")
 	local tabs = CreateFrame("Frame", nil, panel)
 	tabs:SetPoint("TOPLEFT", 16, -266)
-	tabs:SetSize(330, 165)
+	tabs:SetSize(330, 180)
 	tabs.minTabWidth = 82
 	local pages, fields = {}, {}
 	local function selectTab(index)
@@ -151,7 +151,7 @@ local function createBreakpoints(panel)
 		tab:SetScript("OnClick", function(self) selectTab(self:GetID()) end)
 		local page = CreateFrame("Frame", nil, tabs)
 		page:SetPoint("TOPLEFT", 0, -36)
-		page:SetSize(330, 125)
+		page:SetSize(330, 142)
 		pages[index] = page
 		fields[id] = {}
 		label(page, "Enter spell names or IDs. The highest usable slot sets the brightness boost.", 0, 0, "GameFontHighlightSmall")
@@ -166,6 +166,9 @@ local function createBreakpoints(panel)
 				addon:UpdateState()
 			end)
 			fields[id][slot] = spell
+		end
+		if id == addon.energyPower then
+			label(page, "Leave 100% empty to use full energy.", 0, -123, "GameFontHighlightSmall")
 		end
 	end
 	PanelTemplates_SetNumTabs(tabs, #pages)

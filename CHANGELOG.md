@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.2.3
+
+- An empty 100% Energy breakpoint now reaches full brightness when your energy bar fills.
+
 ## 0.2.2
 
 - bugfix: Brightened the glow and embers, especially when no ability is ready.

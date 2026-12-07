@@ -13,6 +13,7 @@ Open **Esc > Options > AddOns > ResourceGlow**, or type `/rg`. Changes apply imm
 - Open **Profiles** under ResourceGlow to save a named snapshot or load an existing one. Profiles are shared across characters on your account. Load a snapshot, try changes, and choose **Update profile** when you want to save over it.
 
 The glow stays visible when no configured ability is ready. The first, second, and third breakpoints add about one-third, two-thirds, or all of the available brightness boost. The highest usable slot wins.
+Leave the **Energy** tab's **100%** slot empty to get the full boost when your energy bar fills.
 
 The glow fades softly at the edges. Embers drift in the selected direction. Mana drifts steadily, energy flickers quickly, and rage surges with heavier embers. Other power types use their resource color at idle brightness.
 

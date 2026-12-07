@@ -1,6 +1,7 @@
 local _, addon = ...
 
-addon.powers = { { 3, "Energy" }, { 0, "Mana" }, { 1, "Rage" } }
+addon.energyPower = 3
+addon.powers = { { addon.energyPower, "Energy" }, { 0, "Mana" }, { 1, "Rage" } }
 addon.directions = { { "UP", "Up" }, { "DOWN", "Down" }, { "LEFT", "Left" }, { "RIGHT", "Right" } }
 addon.displayModes = {
 	{ "ANY", "In combat or with an attackable target" },
@@ -128,15 +129,25 @@ local function isSecret(value)
 	return type(issecretvalue) == "function" and issecretvalue(value)
 end
 
+local function hasFullEnergy()
+	local energy = UnitPower("player", addon.energyPower)
+	local maximum = UnitPowerMax("player", addon.energyPower)
+	return not isSecret(energy) and not isSecret(maximum)
+		and type(energy) == "number" and type(maximum) == "number"
+		and maximum > 0 and energy >= maximum
+end
+
 function addon:GetIntensity(powerType)
 	local spells = self.db.spellsByPower[powerType]
-	if spells then
-		for index = 3, 1, -1 do
-			local identifier = spells[index]
-			if identifier ~= "" then
-				local ok, usable = pcall(C_Spell.IsSpellUsable, tonumber(identifier) or identifier)
-				if ok and not isSecret(usable) and usable then return index / 3 end
-			end
+	if not spells then return 0 end
+	if powerType == self.energyPower and spells[3] == "" and hasFullEnergy() then
+		return 1
+	end
+	for index = 3, 1, -1 do
+		local identifier = spells[index]
+		if identifier ~= "" then
+			local ok, usable = pcall(C_Spell.IsSpellUsable, tonumber(identifier) or identifier)
+			if ok and not isSecret(usable) and usable then return index / 3 end
 		end
 	end
 	return 0
@@ -214,6 +225,7 @@ events:RegisterEvent("PLAYER_TARGET_CHANGED")
 events:RegisterEvent("UNIT_FACTION")
 events:RegisterEvent("UNIT_DISPLAYPOWER")
 events:RegisterEvent("UNIT_POWER_UPDATE")
+events:RegisterEvent("UNIT_MAXPOWER")
 events:RegisterEvent("SPELL_UPDATE_USABLE")
 events:RegisterEvent("SPELLS_CHANGED")
 events:SetScript("OnEvent", function(_, event, unit)
@@ -231,7 +243,7 @@ events:SetScript("OnEvent", function(_, event, unit)
 		print("|cff67c9ffResourceGlow|r loaded. Type |cffffd100/rg|r to configure.")
 		return
 	end
-	if event == "UNIT_DISPLAYPOWER" or event == "UNIT_POWER_UPDATE" then
+	if event == "UNIT_DISPLAYPOWER" or event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" then
 		if unit ~= "player" then return end
 	elseif event == "UNIT_FACTION" and unit ~= "player" and unit ~= "target" then
 		return
