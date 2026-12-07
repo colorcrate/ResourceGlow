@@ -1,112 +1,264 @@
 local _, addon = ...
 
-local function createLabel(parent, text, x, y)
-	local label = parent:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-	label:SetPoint("TOPLEFT", x, y)
-	label:SetText(text)
-	return label
+local function label(parent, text, x, y, font)
+	local region = parent:CreateFontString(nil, "ARTWORK", font or "GameFontNormal")
+	region:SetPoint("TOPLEFT", x, y)
+	region:SetJustifyH("LEFT")
+	region:SetText(text)
+	return region
 end
 
-local function createButton(parent, text, width, x, y, callback)
-	local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-	button:SetSize(width, 24)
-	button:SetPoint("TOPLEFT", x, y)
-	button:SetText(text)
-	button:SetScript("OnClick", callback)
-	return button
+local function button(parent, text, width, x, y, onClick)
+	local control = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+	control:SetSize(width, 24)
+	control:SetPoint("TOPLEFT", x, y)
+	control:SetText(text)
+	control:SetScript("OnClick", onClick)
+	return control
 end
 
-local function createInput(parent, width, x, y, value)
-	local input = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
-	input:SetSize(width, 24)
-	input:SetPoint("TOPLEFT", x, y)
-	input:SetAutoFocus(false)
-	input:SetText(value or "")
-	input:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-	return input
+local function input(parent, width, x, y)
+	local control = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+	control:SetSize(width, 24)
+	control:SetPoint("TOPLEFT", x, y)
+	control:SetAutoFocus(false)
+	control:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+	control:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+	return control
 end
 
-function addon:CreateOptions()
-	local panel = CreateFrame("Frame", "ResourceGlowOptions", UIParent, "BasicFrameTemplateWithInset")
-	panel:SetSize(430, 390)
-	panel:SetPoint("CENTER")
-	panel:SetFrameStrata("DIALOG")
-	panel:SetMovable(true)
-	panel:EnableMouse(true)
-	panel:RegisterForDrag("LeftButton")
-	panel:SetScript("OnDragStart", panel.StartMoving)
-	panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
-	panel:Hide()
-	panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	panel.title:SetPoint("LEFT", panel.TitleBg, "LEFT", 8, 0)
-	panel.title:SetText("ResourceGlow")
+local function dropdown(parent, width, x, y, defaultText)
+	local control = CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")
+	control:SetSize(width, 24)
+	control:SetPoint("TOPLEFT", x, y)
+	control:SetDefaultText(defaultText)
+	return control
+end
 
-	createLabel(panel, "Breakpoint abilities (highest-impact first through third)", 22, -38)
-	local spellInputs = {}
-	for index = 1, 3 do
-		createLabel(panel, "" .. index .. ".", 24, -66 - (index - 1) * 34)
-		spellInputs[index] = createInput(panel, 330, 48, -60 - (index - 1) * 34, self.db.spells[index])
-		spellInputs[index]:SetScript("OnEnterPressed", function(input) input:ClearFocus() end)
-	end
-
-	createLabel(panel, "Glow direction", 22, -178)
-	local directions = { "UP", "DOWN", "LEFT", "RIGHT" }
-	local directionIndex = 1
-	for index, direction in ipairs(directions) do
-		if direction == self.db.direction then directionIndex = index end
-	end
-	local directionButton = createButton(panel, "Direction: " .. directions[directionIndex], 170, 22, -202, function(button)
-		directionIndex = directionIndex % #directions + 1
-		button:SetText("Direction: " .. directions[directionIndex])
-		addon:SetVisualDirection(directions[directionIndex])
-	end)
-
-	createLabel(panel, "Display", 218, -178)
-	local displayModes = { "ALWAYS", "COMBAT" }
-	local displayIndex = self.db.displayMode == "COMBAT" and 2 or 1
-	local displayButton = createButton(panel, "Show: " .. (displayIndex == 1 and "Always" or "In combat"), 170, 218, -202, function(button)
-		displayIndex = displayIndex % #displayModes + 1
-		self.db.displayMode = displayModes[displayIndex]
-		button:SetText("Show: " .. (displayIndex == 1 and "Always" or "In combat"))
-		addon:UpdateState()
-	end)
-
-	createLabel(panel, "Width", 24, -246)
-	local widthInput = createInput(panel, 75, 70, -240, tostring(self.db.width))
-	createLabel(panel, "Height", 170, -246)
-	local heightInput = createInput(panel, 75, 220, -240, tostring(self.db.height))
-
-	createLabel(panel, "Use Move / Size, then drag the glow or its bottom-right handle.", 22, -276)
-	local editButton = createButton(panel, "Move / Size: Off", 142, 22, -302, function(button)
-		addon:SetEditable(not addon.isEditable)
-		button:SetText("Move / Size: " .. (addon.isEditable and "On" or "Off"))
-	end)
-	createButton(panel, "Save settings", 120, 174, -302, function()
-		for index = 1, 3 do
-			addon.db.spells[index] = strtrim(spellInputs[index]:GetText())
+local function settingDropdown(panel, key, choices, width, x, y, name)
+	local control = dropdown(panel, width, x, y, name)
+	control:SetupMenu(function(_, menu)
+		for _, choice in ipairs(choices) do
+			local value = choice[1]
+			menu:CreateRadio(choice[2], function() return addon.db[key] == value end, function()
+				addon.db[key] = value
+				addon:UpdateState()
+			end)
 		end
-		local width = tonumber(widthInput:GetText())
-		local height = tonumber(heightInput:GetText())
-		if width then addon.db.width = math.max(160, math.min(1400, width)) end
-		if height then addon.db.height = math.max(100, math.min(900, height)) end
-		addon:ApplyPosition()
-		addon:SetVisualDirection(directions[directionIndex])
-		addon:UpdateState()
-		panel:Hide()
 	end)
-	createButton(panel, "Reset position", 106, 302, -302, function()
+	return control
+end
+
+local function sizeInput(panel, axis, x, y)
+	local control = input(panel, 52, x, y)
+	control:SetNumeric(true)
+	control:SetMaxLetters(4)
+	control:SetScript("OnTextChanged", function(self, userInput)
+		if not userInput then return end
+		local size = tonumber(self:GetText())
+		if size and size == addon:ClampSize(axis, size) then
+			addon.db[axis] = size
+			addon:ApplyPosition()
+		end
+	end)
+	control:SetScript("OnEditFocusLost", function(self)
+		local size = tonumber(self:GetText()) or addon.db[axis]
+		addon.db[axis] = addon:ClampSize(axis, size)
+		addon:ApplyPosition()
+		self:SetText(tostring(addon.db[axis]))
+	end)
+	return control
+end
+
+local function createAppearance(panel)
+	label(panel, "ResourceGlow", 16, -16, "GameFontNormalLarge")
+	label(panel, "Glow direction", 16, -62)
+	local direction = settingDropdown(panel, "direction", addon.directions, 124, 118, -56, "Select direction")
+	label(panel, "Show glow", 16, -98)
+	local display = settingDropdown(panel, "displayMode", addon.displayModes, 242, 118, -92, "Select display rule")
+	label(panel, "Width", 16, -138)
+	local width = sizeInput(panel, "width", 70, -132)
+	label(panel, "Height", 146, -138)
+	local height = sizeInput(panel, "height", 204, -132)
+
+	local move = button(panel, "Move / Resize", 126, 16, -174, function()
+		if addon.isEditable then
+			addon:SetEditable(false)
+			addon:RefreshOptions()
+			return
+		end
+		securecallfunction(SettingsPanel.Close, SettingsPanel, true)
+		if not SettingsPanel:IsShown() then addon:SetEditable(true) end
+	end)
+	button(panel, "Reset position", 126, 150, -174, function()
 		addon.db.point, addon.db.relativePoint = "CENTER", "CENTER"
 		addon.db.x, addon.db.y = 0, 0
 		addon:ApplyPosition()
 	end)
+	label(panel, "Drag the glow or its bottom-right handle, then click Done.", 16, -205, "GameFontHighlightSmall")
 
-	self.options = panel
+	local previewTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	previewTitle:SetPoint("TOPRIGHT", -16, -20)
+	previewTitle:SetText("Live preview")
+	local holder = CreateFrame("Frame", nil, panel)
+	holder:SetPoint("TOPLEFT", 374, -43)
+	holder:SetPoint("TOPRIGHT", -16, -43)
+	holder:SetHeight(145)
+	local background = holder:CreateTexture(nil, "BACKGROUND")
+	background:SetAllPoints()
+	background:SetColorTexture(0.035, 0.04, 0.05, 1)
+	addon:CreateGlowPreview(holder)
+	local status = holder:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	status:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 0, -6)
+	status:SetPoint("TOPRIGHT", holder, "BOTTOMRIGHT", 0, -6)
+	addon.previewStatus = status
+
+	return function()
+		direction:GenerateMenu()
+		display:GenerateMenu()
+		width:SetText(tostring(addon.db.width))
+		height:SetText(tostring(addon.db.height))
+		move:SetText(addon.isEditable and "Finish moving" or "Move / Resize")
+		addon:ResizePreview()
+	end
+end
+
+local function createBreakpoints(panel)
+	label(panel, "Breakpoint abilities", 16, -246, "GameFontNormalLarge")
+	local tabs = CreateFrame("Frame", nil, panel)
+	tabs:SetPoint("TOPLEFT", 16, -266)
+	tabs:SetSize(330, 165)
+	tabs.minTabWidth = 82
+	local pages, fields = {}, {}
+	local function selectTab(index)
+		PanelTemplates_SetTab(tabs, index)
+		for pageIndex, page in ipairs(pages) do
+			page:SetShown(pageIndex == index)
+		end
+	end
+
+	for index, power in ipairs(addon.powers) do
+		local id, name = power[1], power[2]
+		local tab = CreateFrame("Button", nil, tabs, "PanelTopTabButtonTemplate")
+		tab:SetID(index)
+		tab:SetText(name)
+		PanelTemplates_TabResize(tab, nil, nil, tabs.minTabWidth)
+		if index == 1 then
+			tab:SetPoint("TOPLEFT")
+		else
+			tab:SetPoint("LEFT", tabs.Tabs[index - 1], "RIGHT", 5, 0)
+		end
+		tab:SetScript("OnClick", function(self) selectTab(self:GetID()) end)
+		local page = CreateFrame("Frame", nil, tabs)
+		page:SetPoint("TOPLEFT", 0, -36)
+		page:SetSize(330, 125)
+		pages[index] = page
+		fields[id] = {}
+		label(page, "Enter spell names or IDs. The highest usable slot sets the brightness.", 0, 0, "GameFontHighlightSmall")
+		for slot, percent in ipairs({ "33%", "66%", "100%" }) do
+			local y = -25 - (slot - 1) * 32
+			local spell = input(page, 246, 72, y)
+			label(page, percent, 0, y - 6)
+			local slotIndex = slot
+			spell:SetScript("OnTextChanged", function(self, userInput)
+				if not userInput then return end
+				addon.db.spellsByPower[id][slotIndex] = self:GetText():match("^%s*(.-)%s*$")
+				addon:UpdateState()
+			end)
+			fields[id][slot] = spell
+		end
+	end
+	PanelTemplates_SetNumTabs(tabs, #pages)
+	selectTab(1)
+
+	return function()
+		for id, spells in pairs(fields) do
+			for index, spell in ipairs(spells) do
+				spell:SetText(addon.db.spellsByPower[id][index])
+			end
+		end
+	end
+end
+
+local function createProfiles(panel)
+	label(panel, "Profiles", 16, -16, "GameFontNormalLarge")
+	label(panel, "Save a copy of your settings under a name and load it on any character on this account.",
+		16, -46, "GameFontHighlightSmall")
+	label(panel, "Saved profile", 16, -89)
+	local picker = dropdown(panel, 218, 128, -83, "Select a profile")
+	label(panel, "Profile name", 16, -129)
+	local name = input(panel, 218, 128, -123)
+	name:SetMaxLetters(48)
+	local status = label(panel, "", 16, -171, "GameFontHighlightSmall")
+	local selected
+
+	local load = button(panel, "Load profile", 116, 358, -83, function()
+		local loaded = addon:LoadProfile(selected)
+		if loaded then status:SetText("Loaded " .. loaded .. ".") end
+	end)
+	local function saveProfile()
+		local saved = addon:SaveProfile(name:GetText())
+		if saved then
+			selected = saved
+			name:SetText(saved)
+			name:ClearFocus()
+			picker:GenerateMenu()
+			load:SetEnabled(true)
+			status:SetText("Saved " .. saved .. ".")
+		end
+	end
+	local save = button(panel, "Save profile", 116, 358, -123, saveProfile)
+	local function refreshSave()
+		local text = name:GetText()
+		save:SetEnabled(addon:ProfileName(text) ~= nil)
+		save:SetText(addon:FindProfile(text) and "Update profile" or "Save profile")
+	end
+	picker:SetupMenu(function(_, menu)
+		for _, savedName in ipairs(addon:ProfileNames()) do
+			local profile = savedName
+			menu:CreateRadio(profile, function() return selected == profile end, function()
+				selected = profile
+				name:SetText(profile)
+				load:SetEnabled(true)
+			end)
+		end
+	end)
+	name:SetScript("OnEnterPressed", saveProfile)
+	name:SetScript("OnTextChanged", refreshSave)
+	panel:SetScript("OnShow", function()
+		picker:GenerateMenu()
+		load:SetEnabled(addon:FindProfile(selected) ~= nil)
+		refreshSave()
+	end)
+end
+
+function addon:OpenOptions()
+	securecallfunction(Settings.OpenToCategory, self.optionsCategory:GetID())
+end
+
+function addon:CreateOptions()
+	local panel = CreateFrame("Frame", nil, UIParent)
+	panel:Hide()
+	local refreshAppearance = createAppearance(panel)
+	local refreshBreakpoints = createBreakpoints(panel)
+	function self:RefreshOptions()
+		refreshAppearance()
+		refreshBreakpoints()
+	end
+	panel:SetScript("OnShow", function()
+		self:RefreshOptions()
+		self:UpdateState()
+	end)
+	self.optionsCategory = Settings.RegisterCanvasLayoutCategory(panel, "ResourceGlow")
+	Settings.RegisterAddOnCategory(self.optionsCategory)
+
+	local profiles = CreateFrame("Frame", nil, UIParent)
+	profiles:Hide()
+	createProfiles(profiles)
+	local profileCategory = Settings.RegisterCanvasLayoutSubcategory(self.optionsCategory, profiles, "Profiles")
+	Settings.RegisterAddOnCategory(profileCategory)
+
 	SLASH_RESOURCEGLOW1 = "/resourceglow"
 	SLASH_RESOURCEGLOW2 = "/rg"
-	SlashCmdList.RESOURCEGLOW = function()
-		for index = 1, 3 do spellInputs[index]:SetText(addon.db.spells[index] or "") end
-		widthInput:SetText(tostring(addon.db.width))
-		heightInput:SetText(tostring(addon.db.height))
-		panel:Show()
-	end
+	SlashCmdList.RESOURCEGLOW = function() self:OpenOptions() end
 end

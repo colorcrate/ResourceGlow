@@ -1,8 +1,18 @@
-local addonName, addon = ...
+local _, addon = ...
 
-addon.name = addonName
-addon.version = "0.1.0"
-addon.defaults = {
+addon.powers = { { 3, "Energy" }, { 0, "Mana" }, { 1, "Rage" } }
+addon.directions = { { "UP", "Up" }, { "DOWN", "Down" }, { "LEFT", "Left" }, { "RIGHT", "Right" } }
+addon.displayModes = {
+	{ "ANY", "In combat or with an attackable target" },
+	{ "ALL", "In combat with an attackable target" },
+	{ "COMBAT", "In combat" },
+	{ "TARGET", "With an attackable target" },
+	{ "ALWAYS", "Always" },
+}
+addon.minSize = 32
+addon.maxSize = { width = 1400, height = 900 }
+
+local defaults = {
 	width = 600,
 	height = 300,
 	point = "CENTER",
@@ -10,8 +20,12 @@ addon.defaults = {
 	x = 0,
 	y = 0,
 	direction = "UP",
-	displayMode = "ALWAYS",
-	spells = { "", "", "" },
+	displayMode = "ANY",
+}
+local anchorPoints = {
+	TOPLEFT = true, TOP = true, TOPRIGHT = true,
+	LEFT = true, CENTER = true, RIGHT = true,
+	BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true,
 }
 
 local powerColors = {
@@ -29,74 +43,135 @@ local powerColors = {
 	[19] = { 0.38, 0.77, 1.00 }, -- Essence
 }
 
-local function copyDefaults(source)
-	local result = {}
-	for key, value in pairs(source) do
-		if type(value) == "table" then
-			result[key] = copyDefaults(value)
-		else
-			result[key] = value
-		end
-	end
-	return result
+function addon:ClampSize(axis, size)
+	return math.max(self.minSize, math.min(self.maxSize[axis], math.floor(size + 0.5)))
 end
 
-local function mergeDefaults(saved, defaults)
-	for key, value in pairs(defaults) do
-		if type(value) == "table" then
-			if type(saved[key]) ~= "table" then
-				saved[key] = copyDefaults(value)
-			else
-				mergeDefaults(saved[key], value)
-			end
-		elseif saved[key] == nil then
-			saved[key] = value
-		end
+local function validChoice(choices, value)
+	for _, choice in ipairs(choices) do
+		if choice[1] == value then return value end
 	end
-	return saved
 end
 
-function addon:GetResourceColor()
-	local powerType = UnitPowerType("player")
-	local rgb = powerColors[powerType] or powerColors[0]
-	return rgb[1], rgb[2], rgb[3]
+local function normalizeSettings(saved)
+	local settings = { spellsByPower = {} }
+	for key, default in pairs(defaults) do
+		settings[key] = type(saved[key]) == type(default) and saved[key] or default
+	end
+	settings.width = addon:ClampSize("width", settings.width)
+	settings.height = addon:ClampSize("height", settings.height)
+	if not anchorPoints[settings.point] then settings.point = defaults.point end
+	if not anchorPoints[settings.relativePoint] then settings.relativePoint = defaults.relativePoint end
+	settings.direction = validChoice(addon.directions, settings.direction) or defaults.direction
+	settings.displayMode = validChoice(addon.displayModes, settings.displayMode) or defaults.displayMode
+	for _, power in ipairs(addon.powers) do
+		local id = power[1]
+		-- The original breakpoint list applied to every resource.
+		local list = type(saved.spellsByPower) == "table" and saved.spellsByPower[id] or saved.spells
+		local spells = {}
+		for index = 1, 3 do
+			local spell = type(list) == "table" and list[index]
+			spells[index] = (type(spell) == "string" or type(spell) == "number") and tostring(spell) or ""
+		end
+		settings.spellsByPower[id] = spells
+	end
+	return settings
+end
+
+function addon:ProfileName(input)
+	if type(input) ~= "string" then return end
+	local name = input:match("^%s*(.-)%s*$")
+	local _, length = name:gsub("[^\128-\191]", "")
+	if length == 0 or length > 48 or name:find("[%c|]") then return end
+	return name
+end
+
+function addon:ProfileNames()
+	local names = {}
+	for name, settings in pairs(ResourceGlowDB.profiles) do
+		if type(name) == "string" and self:ProfileName(name) == name and type(settings) == "table" then
+			names[#names + 1] = name
+		end
+	end
+	table.sort(names, function(a, b) return a:lower() < b:lower() end)
+	return names
+end
+
+function addon:FindProfile(input)
+	local name = self:ProfileName(input)
+	if not name then return end
+	for _, saved in ipairs(self:ProfileNames()) do
+		if saved:lower() == name:lower() then return saved end
+	end
+end
+
+function addon:SaveProfile(input)
+	local name = self:FindProfile(input) or self:ProfileName(input)
+	if not name then return end
+	ResourceGlowDB.profiles[name] = normalizeSettings(self.db)
+	return name
+end
+
+function addon:LoadProfile(input)
+	local name = self:FindProfile(input)
+	if not name then return end
+	if self.isEditable then self:SetEditable(false) end
+	self.db = normalizeSettings(ResourceGlowDB.profiles[name])
+	ResourceGlowDB.settings = self.db
+	self:ApplyPosition()
+	self:UpdateState()
+	self:RefreshOptions()
+	return name
 end
 
 local function isSecret(value)
 	return type(issecretvalue) == "function" and issecretvalue(value)
 end
 
-function addon:CountReadySpells()
-	local highestReady = 0
-	for index = 1, 3 do
-		local identifier = self.db.spells[index]
-		if identifier and identifier ~= "" then
-			local ok, usable = pcall(C_Spell.IsSpellUsable, identifier)
-			if ok and not isSecret(usable) and usable then
-				highestReady = index
+function addon:GetIntensity(powerType)
+	local spells = self.db.spellsByPower[powerType]
+	if spells then
+		for index = 3, 1, -1 do
+			local identifier = spells[index]
+			if identifier ~= "" then
+				local ok, usable = pcall(C_Spell.IsSpellUsable, tonumber(identifier) or identifier)
+				if ok and not isSecret(usable) and usable then return index / 3 end
 			end
 		end
 	end
-	return highestReady
+	return 0.18
 end
 
-function addon:GetIntensity()
-	local breakpoint = self:CountReadySpells()
-	if breakpoint == 0 then
-		return 0.10
-	end
-	return breakpoint / 3
+function addon:ShouldShow()
+	local mode = self.db.displayMode
+	if mode == "ALWAYS" then return true end
+	local inCombat = InCombatLockdown()
+	if mode == "COMBAT" then return inCombat end
+	if mode == "ANY" and inCombat then return true end
+	if mode == "ALL" and not inCombat then return false end
+	local attackable = UnitCanAttack("player", "target")
+	return not isSecret(attackable) and not not attackable
 end
 
 function addon:UpdateState()
 	if not self.db or not self.glow then
 		return
 	end
-	local shown = self.db.displayMode == "ALWAYS" or InCombatLockdown()
-	self.glow:SetShown(shown)
-	if shown then
-		self:SetResourceColor(self:GetResourceColor())
-		self:SetIntensity(self:GetIntensity())
+	local shown = self:ShouldShow()
+	local visible = shown or self.isEditable == true
+	local previewVisible = self.preview and self.preview:IsVisible()
+	self.glow:SetShown(visible)
+	if not visible and not previewVisible then return end
+	local powerType = UnitPowerType("player")
+	if isSecret(powerType) then powerType = nil end
+	local intensity = self:GetIntensity(powerType)
+	local color = powerColors[powerType] or powerColors[0]
+	if visible then
+		self:SetGlowState(self.glow, self.db.direction, powerType, color, intensity)
+	end
+	if previewVisible then
+		self:SetGlowState(self.preview, self.db.direction, powerType, color, intensity)
+		self.previewStatus:SetText(shown and "Glow is visible in the world" or "Hidden in the world by display rule")
 	end
 end
 
@@ -105,6 +180,7 @@ function addon:ApplyPosition()
 	self.glow:ClearAllPoints()
 	self.glow:SetPoint(db.point, UIParent, db.relativePoint, db.x, db.y)
 	self.glow:SetSize(db.width, db.height)
+	self:ResizePreview()
 end
 
 function addon:SavePosition()
@@ -113,24 +189,20 @@ function addon:SavePosition()
 	self.db.relativePoint = relativePoint or "CENTER"
 	self.db.x = math.floor((x or 0) + 0.5)
 	self.db.y = math.floor((y or 0) + 0.5)
-	self.db.width = math.floor(self.glow:GetWidth() + 0.5)
-	self.db.height = math.floor(self.glow:GetHeight() + 0.5)
+	self.db.width = self:ClampSize("width", self.glow:GetWidth())
+	self.db.height = self:ClampSize("height", self.glow:GetHeight())
+	self:ApplyPosition()
+	self:RefreshOptions()
 end
 
 function addon:SetEditable(editable)
+	self.glow:StopMovingOrSizing()
+	self.glow:SetFrameStrata(editable and "HIGH" or "BACKGROUND")
 	self.glow:SetMovable(editable)
 	self.glow:EnableMouse(editable)
-	self.glow:SetScript("OnMouseDown", editable and function(frame, button)
-		if button == "LeftButton" then
-			frame:StartMoving()
-		end
-	end or nil)
-	self.glow:SetScript("OnMouseUp", editable and function(frame)
-		frame:StopMovingOrSizing()
-		addon:SavePosition()
-	end or nil)
-	self.glow.resizeGrip:SetShown(editable)
+	self.glow.editControls:SetShown(editable)
 	self.isEditable = editable
+	self:UpdateState()
 end
 
 local events = CreateFrame("Frame")
@@ -138,14 +210,20 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:RegisterEvent("PLAYER_TARGET_CHANGED")
+events:RegisterEvent("UNIT_FACTION")
 events:RegisterEvent("UNIT_DISPLAYPOWER")
 events:RegisterEvent("UNIT_POWER_UPDATE")
 events:RegisterEvent("SPELL_UPDATE_USABLE")
 events:RegisterEvent("SPELLS_CHANGED")
 events:SetScript("OnEvent", function(_, event, unit)
 	if event == "PLAYER_LOGIN" then
-		ResourceGlowDB = mergeDefaults(type(ResourceGlowDB) == "table" and ResourceGlowDB or {}, addon.defaults)
-		addon.db = ResourceGlowDB
+		local saved = type(ResourceGlowDB) == "table" and ResourceGlowDB or {}
+		addon.db = normalizeSettings(type(saved.settings) == "table" and saved.settings or saved)
+		ResourceGlowDB = {
+			settings = addon.db,
+			profiles = type(saved.profiles) == "table" and saved.profiles or {},
+		}
 		addon:CreateGlow()
 		addon:CreateOptions()
 		addon:ApplyPosition()
@@ -154,7 +232,9 @@ events:SetScript("OnEvent", function(_, event, unit)
 		return
 	end
 	if event == "UNIT_DISPLAYPOWER" or event == "UNIT_POWER_UPDATE" then
-		if unit and unit ~= "player" then return end
+		if unit ~= "player" then return end
+	elseif event == "UNIT_FACTION" and unit ~= "player" and unit ~= "target" then
+		return
 	end
 	addon:UpdateState()
 end)

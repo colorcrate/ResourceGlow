@@ -4,16 +4,17 @@ ResourceGlow adds a living, resource-colored glow to the screen. Its brightness 
 
 ## Configure
 
-Type `/rg` in game to open the options.
+Open **Esc > Options > AddOns > ResourceGlow**, or type `/rg`. Changes apply immediately, and the live preview shows the glow's shape and animation while you edit.
 
-- Enter up to three spell names or spell IDs in ascending readiness order. The third slot is the strongest breakpoint.
-- Choose a glow direction and whether it appears always or only in combat.
-- Set width and height, or turn on **Move / Size** and drag the glow or its lower-right handle.
-- Save settings. Your choices are stored per account.
+- Set up to three spell names or IDs on each of the **Energy**, **Mana**, and **Rage** tabs. The glow uses the tab for your current power type.
+- Choose **Up**, **Down**, **Left**, or **Right** to direct the glow and sparks.
+- Under **Show glow**, choose combat, an attackable target, either, both, or always. New installs show the glow in combat or whenever you have an attackable target selected.
+- Set the width and height, or click **Move / Resize** to drag the glow or its lower-right handle. Click **Done** to lock it in place.
+- Open **Profiles** under ResourceGlow to save a named snapshot or load an existing one. Profiles are shared across characters on your account. Load a snapshot, try changes, and choose **Update profile** when you want to save over it.
 
 With no configured ability ready, a low ember remains visible. The first, second, and third ready breakpoints raise the glow to about 33%, 66%, and 100% intensity. Breakpoints are ranked by slot, so a ready third spell sets the strongest level even if earlier spells are unavailable.
 
-The visual uses layered in-game textures, a directional color field, drifting sparks, and a pulsing core. Resource color follows the player’s active power type: mana blue, energy gold, rage red, with distinct colors for other supported power types. Mana drifts steadily, energy flickers quickly, and rage surges with heavier embers.
+The glow uses built-in textures, with moving streaks and sparks that follow the selected direction. Mana drifts steadily, energy flickers quickly, and rage surges with heavier embers. Other power types use their resource color and stay at ember intensity.
 
 ## Compatibility
 

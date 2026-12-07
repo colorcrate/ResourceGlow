@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.2.0
+
+- Moved controls to Esc > Options > AddOns. Changes apply as you edit, with an animated preview.
+- Added named profiles shared across characters on the account.
+- Split breakpoint abilities into Energy, Mana, and Rage tabs.
+- Added a direction dropdown and display rules for combat, an attackable target, either, or both.
+- bugfix: The glow fills its configured width and height, and sparks stream in the selected direction.
+
 ## 0.1.0 — Initial project setup
 
 - Added a configurable, animated resource glow with spell readiness breakpoints.
