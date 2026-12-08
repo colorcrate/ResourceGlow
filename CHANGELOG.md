@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.4.11
+
+- bugfix: The gradient moves as one continuous shape with a more varied crest and no visible stop or reversal.
+- Rage lightning is slightly brighter, especially on its second flash.
+
 ## 0.4.10
 
 - bugfix: The gradient has independently rising and fading crests, removing the visible pauses and reversals.
