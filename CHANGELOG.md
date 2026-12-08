@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.7
+
+- Rage lightning fans out at a slightly wider angle.
+
 ## 0.4.6
 
 - The live preview advances to the next tier every 2.5 seconds.

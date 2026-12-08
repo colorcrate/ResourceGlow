@@ -128,7 +128,7 @@ local function spawnMote(frame, tier, style)
 				mote.life = 0.078 + random(frame) * 0.066
 				mote.height = random(frame) ^ 1.8 * 0.88
 				mote.variant = math.floor(random(frame) * 16)
-				local angle = math.rad(23 + (mote.variant % 8) * 4.5)
+				local angle = math.rad(25 + (mote.variant % 8) * 5)
 				mote.slope = math.tan(angle) * (mote.variant < 8 and -1 or 1)
 				mote.size = 9 + random(frame) * 17
 				mote.drift = 2 + random(frame) * 3
