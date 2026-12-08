@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.2
+
+- bugfix: The live glow uses its animated gradients and particles when WoW restricts the resource percentage.
+
 ## 0.4.1
 
 - Mana stars are smaller and rise faster with less sway and a sharper twinkle.

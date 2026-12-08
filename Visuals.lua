@@ -257,9 +257,11 @@ local function animate(frame, elapsed)
 	if width <= 0 or height <= 0 then return end
 	local across, along = width, height
 	if not direction.vertical then across, along = height, width end
-	local tier = tiers[frame.currentTier]
-	animateField(frame, direction, tier, elapsed, across, along)
-	animateMotes(frame, direction, tier, frame.style, elapsed, across, along)
+	if not frame.nativeGlowActive then
+		local tier = tiers[frame.currentTier]
+		animateField(frame, direction, tier, elapsed, across, along)
+		animateMotes(frame, direction, tier, frame.style, elapsed, across, along)
+	end
 	if frame.burstStart then animateTierBurst(frame, direction, across, along) end
 end
 
@@ -286,15 +288,24 @@ local function createVisual(parent)
 	for index = 1, 30 do
 		frame.motes[index] = { texture = lightTexture(layers, "ARTWORK", "Ember.tga") }
 	end
+	local waveLayer = CreateFrame("Frame", nil, frame)
+	waveLayer:SetAllPoints()
+	waveLayer:SetFrameLevel(frame:GetFrameLevel() + 6)
+	frame.waveLayer = waveLayer
 	frame.waves = {}
 	for index = 1, #waveEchoes do
-		frame.waves[index] = lightTexture(layers, "OVERLAY", "Wave.tga")
+		frame.waves[index] = lightTexture(waveLayer, "OVERLAY", "Wave.tga")
 	end
 	frame:SetScript("OnUpdate", animate)
 	frame:SetScript("OnSizeChanged", function(self) animate(self, 0) end)
 	frame:SetScript("OnHide", function(self)
 		clearTierBurst(self)
 		clearMotes(self)
+		if self.nativeGlowActive then
+			self.nativeGlowActive = false
+			self.nativeGlow:Hide()
+			self.layers:Show()
+		end
 		self.currentTier, self.fill = nil, nil
 		self.direction, self.glowCell = nil, nil
 	end)
@@ -310,6 +321,7 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	if frame.opacity ~= opacity then
 		frame.opacity = opacity
 		frame.layers:SetAlpha(opacity)
+		frame.waveLayer:SetAlpha(opacity)
 	end
 	local previousTier = frame.currentTier
 	frame.currentTier = tier
@@ -349,36 +361,93 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	animate(frame, 0)
 end
 
-function addon:SetNativeResourceFill(enabled, value)
+local function setNativeGlowShown(frame, shown)
+	if frame.nativeGlowActive ~= shown then
+		frame.nativeGlowActive = shown
+		if frame.nativeGlow then frame.nativeGlow:SetShown(shown) end
+		frame.layers:SetShown(not shown)
+	end
+	return shown
+end
+
+local function nativeTrack(root, tier)
+	local track = root.tracks[tier]
+	if not track then
+		local blend = CreateFrame("Frame", nil, root)
+		blend:SetAllPoints()
+		blend:SetAlpha(0)
+		local visual = createVisual(blend)
+		visual:SetAllPoints()
+		track = { blend = blend, visual = visual }
+		root.tracks[tier] = track
+	end
+	return track
+end
+
+local function configureNativeGlow(root, baseTier, key, activeTiers)
+	root.key = key
+	local stops = { { 0, baseTier } }
+	if baseTier > 0 then
+		stops[#stops + 1] = { addon.powerThresholds[baseTier], baseTier }
+	end
+	for index = 2, #activeTiers do
+		local tier = activeTiers[index]
+		stops[#stops + 1] = { addon.powerThresholds[tier], tier }
+	end
+	local lastTier = activeTiers[#activeTiers]
+	if lastTier < 3 then stops[#stops + 1] = { 1, lastTier } end
+
+	for _, track in pairs(root.tracks) do track.blend:Hide() end
+	root.active = {}
+	for _, tier in ipairs(activeTiers) do
+		local track = nativeTrack(root, tier)
+		local curve = C_CurveUtil.CreateCurve()
+		curve:SetType(Enum.LuaCurveType.Linear)
+		for _, stop in ipairs(stops) do
+			curve:AddPoint(stop[1], stop[2] == tier and 1 or 0)
+		end
+		track.curve, track.tier = curve, tier
+		root.active[#root.active + 1] = track
+	end
+end
+
+function addon:SetNativeResourceGlow(restricted, powerType, baseTier)
 	local frame = self.glow
-	local meter = frame.nativeMeter
-	if not enabled then
-		if meter then meter:Hide() end
-		return
+	if not restricted or not C_CurveUtil or not C_CurveUtil.CreateCurve then
+		return setNativeGlowShown(frame, false)
 	end
-	if not meter then
-		meter = CreateFrame("StatusBar", nil, frame.layers)
-		meter:SetAllPoints()
-		meter:SetFrameLevel(frame.layers:GetFrameLevel() + 1)
-		meter:SetStatusBarTexture(media .. "Meter.tga")
-		meter:SetMinMaxValues(0, 1)
-		frame.nativeMeter = meter
+	local spells = self.db.spellsByPower[powerType]
+	local key = baseTier
+	for tier = baseTier + 1, 3 do
+		if spells[tier] == "" then key = key + 4 * 2 ^ tier end
 	end
-	if meter.orientation ~= frame.direction then
-		local direction = frame.direction
-		meter:SetOrientation(direction.vertical and "VERTICAL" or "HORIZONTAL")
-		meter:SetRotatesTexture(direction.vertical)
-		meter:SetReverseFill(direction.sign < 0)
-		meter.orientation = direction
+	if key == baseTier then return setNativeGlowShown(frame, false) end
+
+	local root = frame.nativeGlow
+	if not root then
+		root = CreateFrame("Frame", nil, frame)
+		root:SetAllPoints()
+		root.tracks = {}
+		root:Hide()
+		frame.nativeGlow = root
 	end
-	if meter.resourceColor ~= frame.color then
-		local r, g, b = unpack(frame.color)
-		meter:SetStatusBarColor(r, g, b, 0.69)
-		meter.resourceColor = frame.color
+	if root.key ~= key then
+		local activeTiers = { baseTier }
+		for tier = baseTier + 1, 3 do
+			if spells[tier] == "" then activeTiers[#activeTiers + 1] = tier end
+		end
+		configureNativeGlow(root, baseTier, key, activeTiers)
 	end
-	-- The client draws the opaque value directly. Lua never uses it to choose a tier.
-	meter:SetValue(value)
-	meter:Show()
+	root:SetAlpha(frame.opacity)
+	for _, track in ipairs(root.active) do
+		self:SetGlowState(track.visual, self.db.direction, powerType, frame.color, track.tier, 1)
+		-- Get only the display alpha. Lua never reads it back or uses it to choose a tier.
+		local ok, alpha = pcall(UnitPowerPercent, "player", powerType, false, track.curve)
+		if not ok then return setNativeGlowShown(frame, false) end
+		track.blend:SetAlpha(alpha)
+		track.blend:Show()
+	end
+	return setNativeGlowShown(frame, true)
 end
 
 function addon:CreateGlow()
@@ -397,7 +466,7 @@ function addon:CreateGlow()
 
 	local controls = CreateFrame("Frame", nil, frame, "BackdropTemplate")
 	controls:SetAllPoints()
-	controls:SetFrameLevel(frame.layers:GetFrameLevel() + 2)
+	controls:SetFrameLevel(frame.waveLayer:GetFrameLevel() + 1)
 	controls:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
 	controls:SetBackdropBorderColor(1, 0.82, 0, 0.8)
 	controls:Hide()
@@ -439,7 +508,7 @@ function addon:CreateGlowPreview(holder)
 
 	local overlay = CreateFrame("Frame", nil, holder)
 	overlay:SetAllPoints()
-	overlay:SetFrameLevel(preview.layers:GetFrameLevel() + 1)
+	overlay:SetFrameLevel(preview.waveLayer:GetFrameLevel() + 1)
 	local tierText = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	tierText:SetPoint("TOPRIGHT", -8, -8)
 	function preview:SetTier(tier)

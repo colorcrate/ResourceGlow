@@ -221,29 +221,29 @@ local function getPowerFraction(powerType)
 	if UnitPowerPercent then
 		local fraction = UnitPowerPercent("player", powerType)
 		if readableNumber(fraction) then return math.max(0, math.min(1, fraction)) end
-		if isSecret(fraction) then return nil, fraction end
+		if isSecret(fraction) then return nil, true end
 	end
 end
 
-local powerThresholds = { 0.33, 0.66, 1 }
+addon.powerThresholds = { [0] = 0, 0.33, 0.66, 1 }
 
 function addon:GetBreakpoint(powerType)
 	local spells = self.db.spellsByPower[powerType]
 	if not spells then return 0 end
-	local fraction, displayFraction
+	local fraction, restricted
 	if spells[1] == "" or spells[2] == "" or spells[3] == "" then
-		fraction, displayFraction = getPowerFraction(powerType)
+		fraction, restricted = getPowerFraction(powerType)
 	end
 	for index = 3, 1, -1 do
 		local identifier = spells[index]
 		if identifier == "" then
-			if fraction and fraction >= powerThresholds[index] then return index, fraction end
+			if fraction and fraction >= self.powerThresholds[index] then return index, fraction end
 		else
 			local ok, usable = pcall(C_Spell.IsSpellUsable, tonumber(identifier) or identifier)
-			if ok and not isSecret(usable) and usable then return index, fraction, true, displayFraction end
+			if ok and not isSecret(usable) and usable then return index, fraction, true, restricted end
 		end
 	end
-	return 0, fraction, false, displayFraction
+	return 0, fraction, false, restricted
 end
 
 function addon:ShouldShow()
@@ -271,15 +271,14 @@ function addon:UpdateState()
 	local color = self:GetGlowColor(powerType)
 	local nativeFill = false
 	if visible then
-		local tier, fill, spellReady, displayFraction = self:GetBreakpoint(powerType)
+		local tier, fill, spellReady, restricted = self:GetBreakpoint(powerType)
 		self:SetGlowState(self.glow, self.db.direction, powerType, color, tier, self.db.opacity, fill, spellReady)
-		nativeFill = isSecret(displayFraction)
-		self:SetNativeResourceFill(nativeFill, displayFraction)
+		nativeFill = self:SetNativeResourceGlow(restricted, powerType, tier)
 	end
 	if previewVisible then
 		self:SetGlowState(self.preview, self.db.direction, powerType, color, self.preview.tier or 0, self.db.opacity)
 		local status = shown and "Glow is visible in the world" or "Hidden in the world by display rule"
-		if nativeFill then status = "Live resource fill. Automatic tier effects are restricted." end
+		if nativeFill then status = "Live resource glow. Automatic burst timing is restricted." end
 		if not prdReady then status = "Waiting for Personal Resource Display" end
 		if self.db.opacity == 0 then status = "Hidden at 0% opacity" end
 		self.previewStatus:SetText(status)

@@ -115,14 +115,6 @@ def wave_alpha(x: float, y: float) -> float:
     return min(1.0, rim + trail + bloom) * edge
 
 
-def meter_alpha(x: float, y: float) -> float:
-    """Feather the native bar across its width and at both ends."""
-    cross = 2.0 * y - 1.0
-    plume = max(0.0, 1.0 - cross * cross) ** 2.3
-    ends = 1.0 - smoothstep(0.73, 1.0, abs(x))
-    return plume * ends
-
-
 def write_tga(name: str, width: int, height: int, alpha: Callable[[int, int], float]) -> None:
     # Uncompressed 32-bit TGA with eight alpha bits and bottom-left origin.
     header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, width, height, 32, 8)
@@ -145,4 +137,3 @@ if __name__ == "__main__":
     write_texture("Star.tga", 64, 64, star_alpha)
     write_tga("Lightning.tga", BOLT_COLUMNS * BOLT_SIZE, BOLT_ROWS * BOLT_SIZE, lightning_atlas_alpha)
     write_texture("Wave.tga", 128, 128, wave_alpha)
-    write_texture("Meter.tga", 128, 64, meter_alpha)

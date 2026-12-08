@@ -20,7 +20,7 @@ Energy sparks fan out from the source edge. Small Mana stars rise quickly and tw
 
 ## Compatibility
 
-Built against the WoW Forever `1.60.1.71309` UI/API source, with interface version `16001` and modern `C_Spell` APIs. The interface number and API may change with client updates. Automatic tier effects use readable resource percentages. When WoW restricts those values, the client draws the resource fill directly. Spell slots use the spell readiness that WoW exposes.
+Built against the WoW Forever `1.60.1.71309` UI/API source, with interface version `16001` and modern `C_Spell` APIs. The interface number and API may change with client updates. When WoW restricts the resource percentage, the client blends the animated glow tiers directly. Automatic bursts require a readable percentage. Spell slots use the spell readiness that WoW exposes.
 
 ## Install
 
