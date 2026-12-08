@@ -15,7 +15,7 @@ Open **Esc > Options > AddOns > ResourceGlow**, or type `/rg`. Changes apply imm
 The glow stays visible when no configured ability is ready. The first, second, and third breakpoints add about one-third, two-thirds, or all of the available brightness boost. The highest usable slot wins.
 Leave the **Energy** tab's **100%** slot empty to get the full boost when your energy bar fills. The full Energy boost starts with a brief lightning burst in the selected direction.
 
-The glow fades softly at the edges. Embers drift in the selected direction. Mana drifts steadily, energy flickers quickly, and rage surges with heavier embers. Other power types use their resource color at idle brightness.
+The glow ripples softly at the edges, with brighter and dimmer patches drifting through it. Embers follow the selected direction. Mana drifts steadily, energy flickers quickly, and rage surges with heavier embers. Other power types use their resource color at idle brightness.
 
 ## Compatibility
 

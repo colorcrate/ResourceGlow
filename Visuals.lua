@@ -16,6 +16,8 @@ local styles = {
 }
 local defaultStyle = { speed = 0.30, pulse = 0.10, size = 1, shimmer = 0.9 }
 
+local glowGrid = 4 -- Matches the 4 by 4 Glow.tga atlas.
+local glowFrames = glowGrid * glowGrid
 local strikeTime = 0.36
 local lightningBolts = {
 	{ delay = 0.000, lane = -0.20, reach = 0.69, brightness = 0.90 },
@@ -31,6 +33,29 @@ local function lightTexture(frame, layer, file)
 	texture:SetTexelSnappingBias(0)
 	texture:SetAlpha(0)
 	return texture
+end
+
+local function setGlowCell(texture, coords, cell)
+	local left = (cell % glowGrid) / glowGrid
+	local top = math.floor(cell / glowGrid) / glowGrid
+	texture:SetTexCoord(left + coords[1] / glowGrid, top + coords[2] / glowGrid,
+		left + coords[3] / glowGrid, top + coords[4] / glowGrid,
+		left + coords[5] / glowGrid, top + coords[6] / glowGrid,
+		left + coords[7] / glowGrid, top + coords[8] / glowGrid)
+end
+
+local function animateField(frame, direction, alpha)
+	local phase = (frame.flowTime * 0.63 * glowFrames) % glowFrames
+	local cell = math.floor(phase)
+	local blend = phase - cell
+	if frame.glowCell ~= cell then
+		frame.glowCell = cell
+		setGlowCell(frame.field, direction.coords, cell)
+		setGlowCell(frame.nextField, direction.coords, (cell + 1) % glowFrames)
+	end
+	-- Additive textures share the same opacity budget through the transition.
+	frame.field:SetAlpha(alpha * (1 - blend))
+	frame.nextField:SetAlpha(alpha * blend)
 end
 
 local function clearLightning(frame)
@@ -77,7 +102,7 @@ local function animate(frame, elapsed)
 
 	local pulse = 1 - style.pulse * (0.5 - 0.5 * math.sin(time * style.speed * 7))
 	-- Breakpoints add brightness on top of a visible idle glow.
-	frame.field:SetAlpha((0.42 + 0.58 * intensity) * pulse)
+	animateField(frame, direction, (0.42 + 0.58 * intensity) * pulse)
 	local brightness = (0.52 + 0.42 * intensity) * pulse
 	local maxSize = math.min(width, height) * 0.18
 	local sizeScale = math.min(1, math.min(width, height) / 180)
@@ -110,6 +135,8 @@ local function createVisual(parent)
 	frame.flowTime = 0
 	frame.field = lightTexture(frame, "BACKGROUND", "Glow.tga")
 	frame.field:SetAllPoints()
+	frame.nextField = lightTexture(frame, "BACKGROUND", "Glow.tga")
+	frame.nextField:SetAllPoints()
 	frame.motes = {}
 	for index = 1, 14 do
 		frame.motes[index] = {
@@ -155,8 +182,9 @@ function addon:SetGlowState(frame, direction, powerType, color, intensity)
 	frame.direction, frame.color, frame.powerType = orientation, color, powerType
 	frame.style = styles[powerType] or defaultStyle
 	local r, g, b = unpack(color)
-	frame.field:SetTexCoord(unpack(orientation.coords))
+	frame.glowCell = nil
 	frame.field:SetVertexColor(r, g, b)
+	frame.nextField:SetVertexColor(r, g, b)
 	for _, mote in ipairs(frame.motes) do
 		mote.texture:SetTexCoord(unpack(orientation.coords))
 		mote.texture:SetVertexColor(0.34 + 0.66 * r, 0.34 + 0.66 * g, 0.34 + 0.66 * b)

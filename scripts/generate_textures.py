@@ -10,6 +10,7 @@ from pathlib import Path
 
 MEDIA = Path(__file__).resolve().parents[1] / "Media"
 Point = tuple[float, float]
+GLOW_GRID, GLOW_WIDTH, GLOW_HEIGHT = 4, 128, 256
 
 BOLT = (
     (0.06, 0.01), (-0.09, 0.13), (0.17, 0.23), (0.08, 0.34), (0.35, 0.45),
@@ -28,12 +29,26 @@ def smoothstep(start: float, end: float, value: float) -> float:
     return t * t * (3.0 - 2.0 * t)
 
 
-def glow_alpha(x: float, y: float) -> float:
-    """x runs across the glow from -1 to 1. y rises from the source at 0."""
+def glow_alpha(x: float, y: float, phase: float) -> float:
+    """A feathered plume with a traveling crest and varying density."""
     feather = max(0.0, 1.0 - x * x)
     plume = 0.74 * feather ** (2.8 - y) + 0.26 * feather**1.5
-    lift = smoothstep(0.0, 0.23, y) * (1.0 - smoothstep(0.16, 1.0, y))
-    return plume * lift
+    wave = 0.095 * math.sin(phase + x * 5.2) + 0.029 * math.sin(2.0 * phase - x * 8.1)
+    crest = y - wave * smoothstep(0.19, 0.72, y)
+    lift = smoothstep(0.0, 0.23, crest) * (1.0 - smoothstep(0.16, 1.0, crest))
+    bands = 0.20 * math.sin(phase + x * 5.4 + y * 3.5) + 0.095 * math.sin(2.0 * phase - x * 8.2 + y * 7.0)
+    density = 1.0 + bands * smoothstep(0.15, 0.50, y)
+    edge = 1.0 - smoothstep(0.91, 1.0, y)
+    return min(1.0, plume * lift * density * edge)
+
+
+def glow_atlas_alpha(column: int, row: int) -> float:
+    tile_row, y = divmod(row, GLOW_HEIGHT)
+    tile_column, x = divmod(column, GLOW_WIDTH)
+    # TGA rows start at the bottom. Animation frames start at the top left.
+    frame = (GLOW_GRID - tile_row - 1) * GLOW_GRID + tile_column
+    phase = math.tau * frame / GLOW_GRID**2
+    return glow_alpha(2.0 * x / (GLOW_WIDTH - 1) - 1.0, y / (GLOW_HEIGHT - 1), phase)
 
 
 def ember_alpha(x: float, y: float) -> float:
@@ -69,19 +84,23 @@ def lightning_alpha(x: float, y: float) -> float:
     return min(1.0, max(core, forks) + halo) * edge
 
 
-def write_texture(name: str, width: int, height: int, alpha: Callable[[float, float], float]) -> None:
+def write_tga(name: str, width: int, height: int, alpha: Callable[[int, int], float]) -> None:
     # Uncompressed 32-bit TGA with eight alpha bits and bottom-left origin.
     header = struct.pack("<BBBHHBHHHHBB", 0, 0, 2, 0, 0, 0, 0, 0, width, height, 32, 8)
     pixels = bytearray()
     for row in range(height):
         for column in range(width):
-            opacity = alpha(2.0 * column / (width - 1) - 1.0, row / (height - 1))
+            opacity = alpha(column, row)
             pixels.extend((255, 255, 255, round(255.0 * opacity)))
     (MEDIA / name).write_bytes(header + pixels)
 
 
+def write_texture(name: str, width: int, height: int, alpha: Callable[[float, float], float]) -> None:
+    write_tga(name, width, height, lambda x, y: alpha(2.0 * x / (width - 1) - 1.0, y / (height - 1)))
+
+
 if __name__ == "__main__":
     MEDIA.mkdir(exist_ok=True)
-    write_texture("Glow.tga", 128, 256, glow_alpha)
+    write_tga("Glow.tga", GLOW_GRID * GLOW_WIDTH, GLOW_GRID * GLOW_HEIGHT, glow_atlas_alpha)
     write_texture("Ember.tga", 32, 32, ember_alpha)
     write_texture("Lightning.tga", 128, 256, lightning_alpha)

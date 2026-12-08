@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.2.5
+
+- The glow’s fading edge now ripples, with brighter and dimmer patches moving through the gradient.
+
 ## 0.2.4
 
 - Added a brief directional lightning burst when the Energy glow reaches full brightness.
