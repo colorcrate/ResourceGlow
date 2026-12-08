@@ -2,7 +2,7 @@
 ## Title: ResourceGlow
 ## Notes: An animated resource glow with optional ability-cost bursts.
 ## Author: colorcrate
-## Version: 0.4.13
+## Version: 0.4.14
 ## SavedVariables: ResourceGlowDB
 
 Core.lua

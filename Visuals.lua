@@ -17,14 +17,21 @@ local styles = {
 local defaultStyle = { file = "Ember.tga", speed = 1.0, rise = 1.0, size = 1.0, wobble = 0.006, fan = math.rad(43) }
 
 local tiers = {
-	[0] = { waveRate = 2.75, waveFrames = 80, waveOffset = 0, glow = 0.39, body = 0.11, interval = 0.63, life = 3.5, moteAlpha = 0.43 },
-	[1] = { waveRate = 4.4, waveFrames = 80, waveOffset = 80, glow = 0.55, body = 0.24, interval = 0.40, life = 3.0, moteAlpha = 0.64 },
-	[2] = { waveRate = 6.9, waveFrames = 96, waveOffset = 160, glow = 0.68, body = 0.46, interval = 0.23, life = 2.3, moteAlpha = 0.80 },
-	[3] = { waveRate = 10, waveFrames = 256, waveOffset = 0, glow = 0.83, body = 0.92, interval = 0.105, life = 1.72, moteAlpha = 1.00 },
+	[0] = { waveRate = 0.14, glow = 0.39, body = 0.11, interval = 0.63, life = 3.5, moteAlpha = 0.43 },
+	[1] = { waveRate = 0.24, glow = 0.55, body = 0.24, interval = 0.40, life = 3.0, moteAlpha = 0.64 },
+	[2] = { waveRate = 0.48, glow = 0.68, body = 0.46, interval = 0.23, life = 2.3, moteAlpha = 0.80 },
+	[3] = { waveRate = 0.87, glow = 0.83, body = 0.92, interval = 0.105, life = 1.72, moteAlpha = 1.00 },
 }
 local minFill = 0.12
-local glowGrid, glowTile = 16, 64 -- The full-power sequence uses the entire second texture.
+local glowGrid, glowTile, glowFrames = 8, 128, 16
 local glowBaseCrop = 0.27 -- A flat base starts above the rounded section of the artwork.
+-- Each join pairs similar silhouettes in the original and reflected sequences.
+local reflectedJoins = {
+	[0] = { [4] = 13, [5] = 14, [12] = 5, [13] = 6 },
+	[1] = { [4] = 14, [5] = 14, [12] = 6, [13] = 6 },
+	[2] = { [5] = 14, [12] = 7, [13] = 6 },
+	[3] = { [1] = 1, [6] = 13, [12] = 7, [13] = 6 },
+}
 addon.tierLabels = { [0] = "Idle", "33%", "66%", "100%" }
 local previewSecondsPerTier = 2.5
 local waveDuration, waveSpacing = 0.48, 0.085
@@ -51,21 +58,22 @@ local function place(region, frame, direction, cross, position, width, length)
 	end
 end
 
-local function setAtlasCell(texture, coords, cell, columns, rows, tileSize, crop)
+local function setAtlasCell(texture, coords, cell, columns, rows, tileSize, crop, reflected)
 	-- Sample the center of the outer texels so the next tile never bleeds into the crest.
 	local inset = 0.5 / tileSize
 	local left = (cell % columns + inset) / columns
 	local top = (math.floor(cell / columns) + inset) / rows
 	local width = (1 - 2 * inset) / columns
 	local height = (1 - 2 * inset - crop) / rows
+	if reflected then left, width = left + width, -width end
 	texture:SetTexCoord(left + coords[1] * width, top + coords[2] * height,
 		left + coords[3] * width, top + coords[4] * height,
 		left + coords[5] * width, top + coords[6] * height,
 		left + coords[7] * width, top + coords[8] * height)
 end
 
-local function setGlowCell(frame, texture, cell)
-	setAtlasCell(texture, frame.direction.coords, cell, glowGrid, glowGrid, glowTile, frame.baseCrop)
+local function setGlowCell(frame, texture, cell, reflected)
+	setAtlasCell(texture, frame.direction.coords, cell, glowGrid, glowGrid, glowTile, frame.baseCrop, reflected)
 end
 
 local function setBoltCell(mote, direction)
@@ -76,6 +84,15 @@ local function random(frame)
 	-- A private random sequence keeps the displays independent.
 	frame.randomState = (frame.randomState * 16807) % 2147483647
 	return frame.randomState / 2147483647
+end
+
+local function chooseNextPose(frame)
+	local join = reflectedJoins[frame.currentTier][frame.waveFrame]
+	if join and frame.waveJoinDelay == 0 and random(frame) < 0.48 then
+		frame.nextWaveFrame, frame.nextWaveReflected = join, not frame.waveReflected
+	else
+		frame.nextWaveFrame, frame.nextWaveReflected = (frame.waveFrame + 1) % glowFrames, frame.waveReflected
+	end
 end
 
 local function animateField(frame, direction, tier, elapsed, across, along)
@@ -89,19 +106,28 @@ local function animateField(frame, direction, tier, elapsed, across, along)
 		place(frame.gradient, frame, direction, 0, along * (fill - 1) * 0.5 * direction.sign, across, along * fill)
 	end
 
-	-- Crossfade successive full-width poses at a steady pace. The crest varies within the artwork.
-	frame.waveTime = (frame.waveTime + elapsed * tier.waveRate * frame.style.speed / tier.waveFrames) % 1
-	local phase = frame.waveTime * tier.waveFrames
-	local step = math.floor(phase)
-	local cell = tier.waveOffset + step
-	if frame.glowCell ~= cell then
-		frame.glowCell = cell
-		local nextCell = tier.waveOffset + (step + 1) % tier.waveFrames
-		setGlowCell(frame, frame.field, cell)
-		setGlowCell(frame, frame.nextField, nextCell)
-		setGlowCell(frame, frame.burstFlash, cell)
+	-- Both orientations advance normally. A matched pose can redirect the next section of the flame.
+	if not frame.nextWaveFrame then chooseNextPose(frame) end
+	local blend = frame.waveBlend + math.min(elapsed, 0.25) * tier.waveRate * frame.style.speed * glowFrames
+	while blend >= 1 do
+		blend = blend - 1
+		if frame.waveReflected ~= frame.nextWaveReflected then
+			frame.waveJoinDelay = 3
+		elseif frame.waveJoinDelay > 0 then
+			frame.waveJoinDelay = frame.waveJoinDelay - 1
+		end
+		frame.waveFrame, frame.waveReflected = frame.nextWaveFrame, frame.nextWaveReflected
+		chooseNextPose(frame)
+		frame.glowCellsDirty = true
 	end
-	local blend = phase - step
+	frame.waveBlend = blend
+	if frame.glowCellsDirty then
+		frame.glowCellsDirty = false
+		local offset = frame.currentTier * glowFrames
+		setGlowCell(frame, frame.field, offset + frame.waveFrame, frame.waveReflected)
+		setGlowCell(frame, frame.nextField, offset + frame.nextWaveFrame, frame.nextWaveReflected)
+		setGlowCell(frame, frame.burstFlash, offset + frame.waveFrame, frame.waveReflected)
+	end
 	frame.field:SetAlpha(tier.glow * (1 - blend))
 	frame.nextField:SetAlpha(tier.glow * blend)
 end
@@ -382,7 +408,8 @@ end
 local function createVisual(parent)
 	local frame = CreateFrame("Frame", nil, parent)
 	frame.randomState = math.random(1, 2147483646)
-	frame.time, frame.waveTime = 0, random(frame)
+	frame.time, frame.waveBlend = 0, 0
+	frame.waveFrame, frame.waveReflected, frame.waveJoinDelay = math.floor(random(frame) * glowFrames), false, 0
 	frame.spawnDelay = 0
 	local layers = CreateFrame("Frame", nil, frame)
 	layers:SetAllPoints()
@@ -394,9 +421,7 @@ local function createVisual(parent)
 	frame.field = lightTexture(gradient, "BORDER", "Glow.tga")
 	frame.nextField = lightTexture(gradient, "BORDER", "Glow.tga")
 	frame.burstFlash = lightTexture(gradient, "OVERLAY", "Glow.tga")
-	frame.glowTextures = { frame.field, frame.nextField, frame.burstFlash }
-	frame.body:SetAllPoints()
-	for _, texture in ipairs(frame.glowTextures) do
+	for _, texture in ipairs({ frame.body, frame.field, frame.nextField, frame.burstFlash }) do
 		texture:SetAllPoints()
 	end
 	frame.motes = {}
@@ -424,7 +449,7 @@ local function createVisual(parent)
 		end
 		self.currentTier, self.fill = nil, nil
 		self.burstFraction, self.burstThresholds = nil, nil
-		self.direction, self.glowCell = nil, nil
+		self.direction = nil
 	end)
 	return frame
 end
@@ -440,11 +465,10 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	end
 	local previousTier = frame.currentTier
 	frame.currentTier = tier
-	if previousTier ~= tier then frame.body:SetAlpha(tiers[tier].body) end
-	local atlas = tier < 3 and "Glow.tga" or "GlowHigh.tga"
-	if frame.glowAtlas ~= atlas then
-		frame.glowAtlas, frame.glowCell = atlas, nil
-		for _, texture in ipairs(frame.glowTextures) do texture:SetTexture(media .. atlas) end
+	if previousTier ~= tier then
+		local body = tiers[tier].body
+		frame.body:SetAlpha(body * (1 - body / 6))
+		frame.nextWaveFrame, frame.glowCellsDirty = nil, true
 	end
 	if frame == self.preview then
 		if not self.db.burstsEnabled or frame.powerType ~= powerType then
@@ -465,7 +489,7 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	frame.direction, frame.color, frame.powerType, frame.style = orientation, color, powerType, style
 	frame.baseCrop = baseCrop
 	local r, g, b = unpack(color)
-	frame.glowCell = nil
+	frame.glowCellsDirty = true
 	-- Keep the pigment behind the additive crossfade steady. Fading two BLEND layers lowers their combined opacity.
 	setAtlasCell(frame.body, orientation.coords, 0, 1, 1, 128, baseCrop)
 	frame.body:SetVertexColor(0.57 * r, 0.57 * g, 0.57 * b)

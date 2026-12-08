@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.14
+
+- Restored the 0.4.4 flame and its original pace. The animation occasionally crosses into a matching reflected pose to vary the flicker.
+
 ## 0.4.13
 
 - A single flame tip bends and flickers above the steady base. The glow moves faster, with a longer sequence at full power.
