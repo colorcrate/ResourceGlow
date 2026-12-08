@@ -12,9 +12,9 @@ local directions = {
 local styles = {
 	[0] = { file = "Star.tga", speed = 0.82, rise = 1.5, size = 0.59, wobble = 0.027, twinkle = true },
 	[1] = { file = "Lightning.tga", speed = 1.42, density = 0.54, bolt = true },
-	[3] = { file = "Ember.tga", speed = 1.0, rise = 1.0, size = 1.0, wobble = 0.006, fan = true },
+	[3] = { file = "Ember.tga", speed = 1.0, rise = 1.25, size = 0.50, wobble = 0.006, fan = math.rad(55) },
 }
-local defaultStyle = styles[3]
+local defaultStyle = { file = "Ember.tga", speed = 1.0, rise = 1.0, size = 1.0, wobble = 0.006, fan = math.rad(43) }
 
 local tiers = {
 	[0] = { height = 0.16, wave = 0.14, glow = 0.39, body = 0.11, interval = 0.63, life = 3.5, moteAlpha = 0.43 },
@@ -24,20 +24,11 @@ local tiers = {
 }
 local minFill = 0.12
 local glowGrid, glowFrames = 8, 16 -- Four sequences of 16 frames in Glow.tga.
-local glowBaseCrop = 0.125 -- The pinned glow starts where the soft base reaches full opacity.
-local energyFanHalfAngle = math.rad(43)
+local glowBaseCrop = 0.27 -- The pinned glow starts above the rounded base in Glow.tga.
 addon.tierLabels = { [0] = "Idle", "33%", "66%", "100%" }
 local previewSecondsPerTier = 5
-local tierBursts = {
-	{ spread = 0.49, reach = 0.34, duration = 0.30, flash = 0.12, brightness = 0.72 },
-	{ spread = 0.72, reach = 0.58, duration = 0.39, flash = 0.18, brightness = 0.87 },
-	{ spread = 0.98, reach = 1.00, duration = 0.48, flash = 0.24, brightness = 1.00 },
-}
-local waveEchoes = {
-	{ delay = 0, reach = 1.00, brightness = 1.00 },
-	{ delay = 0.054, reach = 0.89, brightness = 0.46 },
-	{ delay = 0.112, reach = 0.75, brightness = 0.26 },
-}
+local waveDuration, waveSpacing = 0.48, 0.085
+local burstFlash = { 0.12, 0.18, 0.24 }
 local burstSampleInterval = 0.05
 
 local function lightTexture(frame, layer, file, blend)
@@ -130,7 +121,8 @@ local function spawnMote(frame, tier, style)
 				mote.life = 0.078 + random(frame) * 0.066
 				mote.height = random(frame) ^ 1.8 * 0.88
 				mote.variant = math.floor(random(frame) * 16)
-				mote.slope = (mote.variant < 8 and -1 or 1) * (0.30 + (mote.variant % 8) * 0.033)
+				local angle = math.rad(23 + (mote.variant % 8) * 4.5)
+				mote.slope = math.tan(angle) * (mote.variant < 8 and -1 or 1)
 				mote.size = 9 + random(frame) * 17
 				mote.drift = 2 + random(frame) * 3
 				setBoltCell(mote, frame.direction)
@@ -138,7 +130,7 @@ local function spawnMote(frame, tier, style)
 				mote.life = tier.life / (style.speed * style.rise) * (0.68 + random(frame) * 0.70)
 				mote.lane = (random(frame) - 0.5) * (style.fan and 0.26 or 0.58)
 				if style.fan then
-					mote.slope = math.tan((random(frame) * 2 - 1) * energyFanHalfAngle)
+					mote.slope = math.tan((random(frame) * 2 - 1) * style.fan)
 				else
 					mote.slope = mote.lane * (0.18 + random(frame) * 0.32)
 				end
@@ -158,19 +150,20 @@ local function drawBolt(frame, mote, direction, tier, progress, sizeScale, acros
 	local width = length * 0.47
 	local drift = math.min(mote.drift, span - length)
 	local crossSign = direction.vertical and direction.sign or -direction.sign
-	local rise = length * 0.5 + (span - length - drift) * mote.height + drift * progress
-	local slope = math.min(math.abs(mote.slope), (across - width) * 0.48 / span)
+	local start = length * 0.5 + (span - length - drift) * mote.height
+	local rise = start + drift * progress
+	local slope = math.min(math.abs(mote.slope), (across - width) * 0.48 / (start + drift))
 	local cross = rise * slope * (mote.slope < 0 and -1 or 1) * crossSign
 	local flash = 1
 	if progress >= 0.68 then
-		flash = 0.69 * ((1 - progress) / 0.32) ^ 2
+		flash = 0.76 * ((1 - progress) / 0.32) ^ 2
 	elseif progress >= 0.44 then
-		flash = 0.69
+		flash = 0.76
 	elseif progress >= 0.27 then
 		flash = 0.06
 	end
 	place(mote.texture, frame, direction, cross, (rise - along * 0.5) * direction.sign, width, length)
-	mote.texture:SetAlpha(tier.moteAlpha * mote.brightness * flash)
+	mote.texture:SetAlpha(math.min(1, tier.moteAlpha * mote.brightness * 1.16 * flash))
 end
 
 local function drawRisingMote(frame, mote, direction, tier, style, progress, sizeScale, across, along)
@@ -181,12 +174,19 @@ local function drawRisingMote(frame, mote, direction, tier, style, progress, siz
 	local room = across - width
 	local origin = mote.lane * room
 	local distance = along * mote.reach - length
-	local spread = mote.slope * math.min(room, along * mote.reach * 1.15)
-	if style.fan then
-		spread = math.max(-room * 0.45 - origin, math.min(room * 0.45 - origin, mote.slope * distance))
-	end
+	local spread = mote.slope * (style.fan and distance or math.min(room, along * mote.reach * 1.15))
 	local cross = origin + travel * spread
 	cross = cross + wobble * math.min(room, 145)
+	local edgeFade = 1
+	if style.fan then
+		-- Keep the launch angle on narrow frames and let sparks fade as they approach the sides.
+		edgeFade = math.min(1, (room * 0.48 - math.abs(cross)) / (room * 0.13))
+		if edgeFade <= 0 then
+			mote.age = nil
+			mote.texture:SetAlpha(0)
+			return
+		end
+	end
 	local rise = length * 0.5 + travel * distance
 	local fade = math.min(1, progress * 11, (1 - progress) * 4.5)
 	local crestFade = math.max(0, math.min(1, (along * frame.fill - rise) / length))
@@ -196,7 +196,7 @@ local function drawRisingMote(frame, mote, direction, tier, style, progress, siz
 		twinkle = 0.17 + 0.83 * math.max(0, 1 - math.abs(phase - 0.5) / 0.16) ^ 1.6
 	end
 	place(mote.texture, frame, direction, cross, (rise - along * 0.5) * direction.sign, width, length)
-	mote.texture:SetAlpha(tier.moteAlpha * mote.brightness * fade * crestFade * twinkle)
+	mote.texture:SetAlpha(tier.moteAlpha * mote.brightness * fade * crestFade * twinkle * edgeFade)
 end
 
 local function animateMotes(frame, direction, tier, style, elapsed, across, along)
@@ -237,32 +237,46 @@ local function clearTierBurst(frame)
 	for _, texture in ipairs(frame.waves) do texture:SetAlpha(0) end
 end
 
-local function drawWaves(waves, burst, elapsed, frame, direction, across, along)
-	for index, echo in ipairs(waveEchoes) do
-		local age = math.max(0, math.min(1, (elapsed - echo.delay) / burst.duration))
-		local expansion = 1 - (1 - age) ^ 2.4
-		local reach = along * burst.reach * echo.reach
-		local width = across * burst.spread * echo.reach * (0.30 + 0.70 * expansion)
-		local length = reach * (0.19 + 0.65 * expansion)
-		local lift = reach * 0.16 * expansion
-		local position = ((length - along) * 0.5 + lift) * direction.sign
+local function styleWaves(waves, coords, r, g, b)
+	for _, texture in ipairs(waves) do
+		texture:SetTexCoord(unpack(coords))
+		texture:SetVertexColor(0.74 + 0.26 * r, 0.74 + 0.26 * g, 0.74 + 0.26 * b)
+	end
+end
+
+local function drawWaves(waves, tier, elapsed, frame, direction, across, along)
+	for index = 1, tier + 1 do
+		local age = (elapsed - (index - 1) * waveSpacing) / waveDuration
 		local texture = waves[index]
-		place(texture, frame, direction, 0, position, width, length)
-		texture:SetAlpha(burst.brightness * echo.brightness * math.min(1, age * 15) * (1 - age) ^ 1.5)
+		if age > 0 and age < 1 then
+			local echo = index == tier + 1
+			local scale = echo and 0.90 or 1
+			local expansion = 1 - (1 - age) ^ 2.4
+			local reach = along * scale
+			local width = across * 0.98 * scale * (0.30 + 0.70 * expansion)
+			local length = reach * (0.19 + 0.65 * expansion)
+			local lift = reach * 0.16 * expansion
+			local position = ((length - along) * 0.5 + lift) * direction.sign
+			local fade = math.max(0, (age - 0.28) / 0.72)
+			place(texture, frame, direction, 0, position, width, length)
+			texture:SetAlpha((echo and 0.10 or 1) * math.min(1, age * 22) * (1 - fade * fade))
+		else
+			texture:SetAlpha(0)
+		end
 	end
 end
 
 local function animateTierBurst(frame, direction, across, along)
-	local burst = frame.burst
+	local tier = frame.burstTier
 	local elapsed = frame.time - frame.burstStart
-	if elapsed >= burst.duration + waveEchoes[#waveEchoes].delay then
+	if elapsed >= waveDuration + tier * waveSpacing then
 		clearTierBurst(frame)
 		return
 	end
-	local progress = math.min(1, elapsed / burst.duration)
+	local progress = math.min(1, elapsed / waveDuration)
 	local fade = (1 - progress) ^ 1.6 * math.min(1, progress * 12)
-	frame.burstFlash:SetAlpha(burst.flash * fade * (1 - progress))
-	drawWaves(frame.waves, burst, elapsed, frame, direction, across, along)
+	frame.burstFlash:SetAlpha(burstFlash[tier] * fade * (1 - progress))
+	drawWaves(frame.waves, tier, elapsed, frame, direction, across, along)
 end
 
 local function clearNativeBursts(root)
@@ -294,7 +308,7 @@ local function sampleNativeBurst(frame, track, powerType)
 		local now = CreateFrame("Frame", nil, before)
 		now:SetAllPoints()
 		pulse = { before = before, now = now, waves = {} }
-		for index = 1, #waveEchoes do
+		for index = 1, track.tier + 1 do
 			pulse.waves[index] = lightTexture(now, "OVERLAY", "Wave.tga")
 		end
 		track.pulses[#track.pulses + 1] = pulse
@@ -303,10 +317,8 @@ local function sampleNativeBurst(frame, track, powerType)
 	-- Lua advances the same animation on every sample, without inspecting either alpha.
 	pulse.before:SetAlpha(previousBelow)
 	pulse.now:SetAlpha(currentTier)
-	local r, g, b = unpack(frame.color)
+	styleWaves(pulse.waves, frame.direction.coords, unpack(frame.color))
 	for _, texture in ipairs(pulse.waves) do
-		texture:SetTexCoord(unpack(frame.direction.coords))
-		texture:SetVertexColor(0.55 + 0.45 * r, 0.55 + 0.45 * g, 0.55 + 0.45 * b)
 		texture:SetAlpha(0)
 	end
 	pulse.start = frame.time
@@ -321,15 +333,15 @@ local function animateNativeBursts(frame, direction, across, along)
 	end
 	for _, track in ipairs(root.active) do
 		if track.burstCurve then
-			local burst = tierBursts[track.tier]
+			local tier = track.tier
 			for _, pulse in ipairs(track.pulses) do
 				if pulse.start then
 					local age = frame.time - pulse.start
-					if age >= burst.duration + waveEchoes[#waveEchoes].delay then
+					if age >= waveDuration + tier * waveSpacing then
 						pulse.start = nil
 						pulse.before:Hide()
 					else
-						drawWaves(pulse.waves, burst, age, frame, direction, across, along)
+						drawWaves(pulse.waves, tier, age, frame, direction, across, along)
 					end
 				end
 			end
@@ -384,7 +396,7 @@ local function createVisual(parent)
 	waveLayer:SetFrameLevel(frame:GetFrameLevel() + 6)
 	frame.waveLayer = waveLayer
 	frame.waves = {}
-	for index = 1, #waveEchoes do
+	for index = 1, #addon.tierLabels + 1 do
 		frame.waves[index] = lightTexture(waveLayer, "OVERLAY", "Wave.tga")
 	end
 	frame:SetScript("OnUpdate", animate)
@@ -422,7 +434,7 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 		clearTierBurst(frame)
 	elseif previousTier and tier > previousTier then
 		clearTierBurst(frame)
-		frame.burst, frame.burstStart = tierBursts[tier], frame.time
+		frame.burstTier, frame.burstStart = tier, frame.time
 		frame.spawnDelay = 0
 	end
 
@@ -444,16 +456,14 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	frame.nextField:SetVertexColor(r, g, b)
 	frame.burstFlash:SetVertexColor(0.25 + 0.75 * r, 0.25 + 0.75 * g, 0.25 + 0.75 * b)
 	local coords = orientation.coords
+	local white = style.bolt and 0.44 or 0.34
 	for _, mote in ipairs(frame.motes) do
 		local texture = mote.texture
 		if styleChanged then texture:SetTexture(media .. style.file) end
 		if style.bolt then setBoltCell(mote, orientation) else texture:SetTexCoord(unpack(coords)) end
-		texture:SetVertexColor(0.34 + 0.66 * r, 0.34 + 0.66 * g, 0.34 + 0.66 * b)
+		texture:SetVertexColor(white + (1 - white) * r, white + (1 - white) * g, white + (1 - white) * b)
 	end
-	for _, texture in ipairs(frame.waves) do
-		texture:SetTexCoord(unpack(coords))
-		texture:SetVertexColor(0.55 + 0.45 * r, 0.55 + 0.45 * g, 0.55 + 0.45 * b)
-	end
+	styleWaves(frame.waves, coords, r, g, b)
 	animate(frame, 0)
 end
 

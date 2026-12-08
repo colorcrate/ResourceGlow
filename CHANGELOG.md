@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.4.4
+
+- All three tiers send out full-size, brighter waves. The 33%, 66%, and 100% bursts have one, two, and three arcs respectively, each followed by one faint echo.
+- Energy sparks are smaller and faster, fade sooner, and fly in a wider cone. Rage bolts fan out wider and flash a little brighter.
+- The free-floating glow has a softer, rounder base at every tier.
+
 ## 0.4.3
 
 - The glow tapers, fades before its tip, and sits flush on the Personal Resource Display when pointing up.

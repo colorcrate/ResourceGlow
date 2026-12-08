@@ -47,9 +47,10 @@ def smoothstep(start: float, end: float, value: float) -> float:
 
 def glow_alpha(x: float, y: float, phase: float, tier: int) -> float:
     """A tapered plume with a soft lip below the pinned base and room above the crest."""
-    base = 0.125
+    base = 0.27
     height = max(0.0, (y - base) / (1.0 - base))
-    taper = 1.0 - 0.59 * smoothstep(0.04, 0.93, height)
+    foot = smoothstep(0.0, base, y)
+    taper = (0.40 + 0.60 * foot) * (1.0 - 0.59 * smoothstep(0.04, 0.93, height))
     lean = 0.095 * math.sin(phase - height * 3.5) * smoothstep(0.07, 0.72, height)
     distance = abs(x - lean) / taper
     plume = max(0.0, 1.0 - distance * distance) ** 1.65
@@ -57,7 +58,7 @@ def glow_alpha(x: float, y: float, phase: float, tier: int) -> float:
     wave = wave_height * (math.sin(phase + x * 5.2) + 0.33 * math.sin(2.0 * phase - x * 8.1))
     wave += turbulence * math.sin(3.0 * phase + x * 13.0)
     crest = height - wave * smoothstep(0.12, 0.66, height)
-    lift = smoothstep(0.0, base, y) * (1.0 - smoothstep(0.11, 0.94, crest))
+    lift = foot * (1.0 - smoothstep(0.11, 0.94, crest))
     bands = contrast * (math.sin(phase + x * 5.4 + height * 3.5)
                         + 0.37 * math.sin(2.0 * phase - x * 8.2 + height * 7.0))
     density = 0.84 + bands * smoothstep(0.08, 0.48, height)

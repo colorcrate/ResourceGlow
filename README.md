@@ -14,7 +14,7 @@ Open **Esc > Options > AddOns > ResourceGlow**, or type `/rg`. Changes apply imm
 - **Pin to top of Personal Resource Display** lets the glow follow the top visible PRD bar, including when a form change adds or removes bars. The glow is slightly wider than the PRD and appears when the PRD is visible.
 - Open **Profiles** under ResourceGlow to save a named snapshot or load an existing one. Profiles are shared across characters on your account. Load a snapshot, try changes, and choose **Update profile** when you want to save over it.
 
-The highest active breakpoint sets the tier. The glow grows with the resource bar when a slot is empty, with a short glow at low resource. A ready spell can raise it to the height of its tier. Higher tiers ripple faster, emit more particles, and start with a larger rounded wave of light and two echoes.
+The highest active breakpoint sets the tier. The glow grows with the resource bar when a slot is empty, with a short glow at low resource. A ready spell can raise it to the height of its tier. Higher tiers ripple faster and emit more particles. Rising through 33%, 66%, or 100% releases one, two, or three full-size arcs with one faint echo.
 
 Energy sparks shoot out in a wide cone from near the center of the source edge. Small Mana stars rise quickly, drift outward with a slight sway, and flash in brief twinkles. Short Rage lightning bolts flash along paths that fan out from the center of the glow's base. Other power types use their resource color at idle brightness.
 
