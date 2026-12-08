@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.9
+
+- Appearance offers a flat or naturally rounded base in both pinned and free-floating modes.
+
 ## 0.4.8
 
 - The glow defaults to a height of 75 when pinned to the Personal Resource Display. Pinned and free-floating heights are saved separately.

@@ -3,6 +3,7 @@ local _, addon = ...
 addon.energyPower = 3
 addon.powers = { { addon.energyPower, "Energy" }, { 0, "Mana" }, { 1, "Rage" } }
 addon.directions = { { "UP", "Up" }, { "DOWN", "Down" }, { "LEFT", "Left" }, { "RIGHT", "Right" } }
+addon.glowShapes = { { "FLAT", "Flat base" }, { "NATURAL", "Natural" } }
 addon.displayModes = {
 	{ "ANY", "In combat or with an attackable target" },
 	{ "ALL", "In combat with an attackable target" },
@@ -89,6 +90,7 @@ local function normalizeSettings(saved)
 	if not anchorPoints[settings.relativePoint] then settings.relativePoint = defaults.relativePoint end
 	settings.direction = validChoice(addon.directions, settings.direction) or defaults.direction
 	settings.displayMode = validChoice(addon.displayModes, settings.displayMode) or defaults.displayMode
+	settings.glowShape = validChoice(addon.glowShapes, saved.glowShape)
 	for _, power in ipairs(addon.powers) do
 		local id = power[1]
 		-- The original breakpoint list applied to every resource.
@@ -226,6 +228,10 @@ function addon:GetGlowColor(powerType)
 	return self.db.color or powerColors[powerType] or powerColors[0]
 end
 
+function addon:GetGlowShape()
+	return self.db.glowShape or (self.db.pinToPRD and "FLAT" or "NATURAL")
+end
+
 local function getPowerFraction(powerType)
 	local power = UnitPower("player", powerType)
 	local maximum = UnitPowerMax("player", powerType)
@@ -303,6 +309,7 @@ function addon:UpdateState()
 	if not visible and not previewVisible then return end
 	local powerType = self:GetPlayerPowerType()
 	local color = self:GetGlowColor(powerType)
+	local shape = self:GetGlowShape()
 	if visible then
 		local fraction, restricted, maximum = getPowerFraction(powerType)
 		local thresholds = burstThresholds(self, powerType, maximum)
@@ -310,13 +317,13 @@ function addon:UpdateState()
 		for index = 1, 3 do
 			if fraction and fraction >= self.powerThresholds[index] then tier = index end
 		end
-		self:SetGlowState(self.glow, self.db.direction, powerType, color, tier, self.db.opacity, fraction or 0, self.db.pinToPRD)
+		self:SetGlowState(self.glow, self.db.direction, powerType, color, tier, self.db.opacity, fraction or 0, shape)
 		self:UpdateResourceBursts(powerType, fraction, thresholds)
 		self:SetNativeResourceGlow(restricted, powerType, thresholds)
 	end
 	if previewVisible then
 		local tier = self.preview.tier or 0
-		self:SetGlowState(self.preview, self.db.direction, powerType, color, tier, self.db.opacity, self.powerThresholds[tier], self.db.pinToPRD)
+		self:SetGlowState(self.preview, self.db.direction, powerType, color, tier, self.db.opacity, self.powerThresholds[tier], shape)
 		local status = shown and "Glow is visible in the world" or "Hidden in the world by display rule"
 		if not prdReady then status = "Waiting for Personal Resource Display" end
 		if self.db.opacity == 0 then status = "Hidden at 0% opacity" end

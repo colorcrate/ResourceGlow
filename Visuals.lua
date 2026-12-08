@@ -24,7 +24,7 @@ local tiers = {
 }
 local minFill = 0.12
 local glowGrid, glowFrames, glowTile = 16, 64, 64 -- Four sequences in Glow.tga.
-local glowBaseCrop = 0.27 -- The pinned glow starts above the rounded base in Glow.tga.
+local glowBaseCrop = 0.27 -- A flat base starts above the rounded section of Glow.tga.
 addon.tierLabels = { [0] = "Idle", "33%", "66%", "100%" }
 local previewSecondsPerTier = 2.5
 local waveDuration, waveSpacing = 0.48, 0.085
@@ -430,9 +430,9 @@ local function createVisual(parent)
 	return frame
 end
 
-function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, fraction, pinned)
+function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, fraction, shape)
 	local orientation = directions[direction]
-	local baseCrop = pinned and direction == "UP" and glowBaseCrop or 0
+	local baseCrop = shape == "FLAT" and glowBaseCrop or 0
 	frame.targetFill = math.max(minFill, fraction)
 	if frame.opacity ~= opacity then
 		frame.opacity = opacity
@@ -591,9 +591,10 @@ function addon:SetNativeResourceGlow(restricted, powerType, thresholds)
 		root.powerType, root.direction = powerType, frame.direction
 	end
 	root:SetAlpha(frame.opacity)
+	local shape = self:GetGlowShape()
 	for _, track in ipairs(root.active) do
 		self:SetGlowState(track.visual, self.db.direction, powerType, frame.color, track.tier, 1,
-			self.powerThresholds[track.tier], self.db.pinToPRD)
+			self.powerThresholds[track.tier], shape)
 		-- Get only the display alpha. Lua never reads it back or uses it to choose a tier.
 		local ok, alpha = pcall(UnitPowerPercent, "player", powerType, false, track.curve)
 		if not ok then return setNativeGlowShown(frame, false) end
@@ -684,7 +685,7 @@ function addon:CreateGlowPreview(holder)
 			frame.tierElapsed = frame.tierElapsed % previewSecondsPerTier
 			frame:SetTier(((frame.tier or 0) + steps) % 4)
 			self:SetGlowState(frame, self.db.direction, frame.powerType, frame.color, frame.tier, frame.opacity,
-				self.powerThresholds[frame.tier], self.db.pinToPRD)
+				self.powerThresholds[frame.tier], self:GetGlowShape())
 		end
 	end)
 	self.preview = preview

@@ -46,12 +46,13 @@ local function dropdown(parent, width, x, y, defaultText)
 	return control
 end
 
-local function settingDropdown(panel, key, choices, width, x, y, name)
+local function settingDropdown(panel, key, choices, width, x, y, name, getValue)
 	local control = dropdown(panel, width, x, y, name)
+	getValue = getValue or function() return addon.db[key] end
 	control:SetupMenu(function(_, menu)
 		for _, choice in ipairs(choices) do
 			local value = choice[1]
-			menu:CreateRadio(choice[2], function() return addon.db[key] == value end, function()
+			menu:CreateRadio(choice[2], function() return getValue() == value end, function()
 				addon.db[key] = value
 				addon:UpdateState()
 			end)
@@ -83,14 +84,14 @@ local function sizeInput(panel, axis, x, y)
 end
 
 local function createOpacitySlider(panel)
-	label(panel, "Opacity", 16, -179)
+	label(panel, "Opacity", 16, -172)
 	local slider = CreateFrame("Slider", nil, panel, "UISliderTemplate")
 	slider:SetSize(168, 17)
-	slider:SetPoint("TOPLEFT", 118, -174)
+	slider:SetPoint("TOPLEFT", 118, -167)
 	slider:SetMinMaxValues(0, 100)
 	slider:SetValueStep(1)
 	slider:SetObeyStepOnDrag(true)
-	local valueText = label(panel, "", 300, -179, "GameFontHighlightSmall")
+	local valueText = label(panel, "", 300, -172, "GameFontHighlightSmall")
 	local function showValue(value)
 		valueText:SetText(("%d%%"):format(value))
 	end
@@ -112,7 +113,7 @@ local function createOpacitySlider(panel)
 end
 
 local function createColorPicker(panel)
-	label(panel, "Glow color", 16, -217)
+	label(panel, "Glow color", 16, -205)
 	local picker, reset, swatch
 	local function refresh()
 		local color = addon.db.color
@@ -128,7 +129,7 @@ local function createColorPicker(panel)
 		refresh()
 		addon:UpdateState()
 	end
-	picker = button(panel, "Choose color", 104, 118, -211, function()
+	picker = button(panel, "Choose color", 104, 118, -199, function()
 		if not ColorPickerFrame then C_AddOns.LoadAddOn("Blizzard_ColorPicker") end
 		local nativePicker = ColorPickerFrame
 		if not nativePicker then
@@ -152,7 +153,7 @@ local function createColorPicker(panel)
 	swatch = panel:CreateTexture(nil, "ARTWORK")
 	swatch:SetSize(14, 14)
 	swatch:SetPoint("RIGHT", picker, "LEFT", -5, 0)
-	reset = button(panel, "Use resource color", 132, 230, -211, function() setColor(nil) end)
+	reset = button(panel, "Use resource color", 132, 230, -199, function() setColor(nil) end)
 	refresh()
 	return refresh
 end
@@ -206,6 +207,10 @@ local function createAppearance(panel)
 	local height = sizeInput(panel, "height", 204, -132)
 	local refreshOpacity = createOpacitySlider(panel)
 	local refreshColor = createColorPicker(panel)
+	label(panel, "Shape", 16, -239)
+	local shape = settingDropdown(panel, "glowShape", addon.glowShapes, 124, 118, -233, "Select shape", function()
+		return addon:GetGlowShape()
+	end)
 
 	local previewTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 	previewTitle:SetPoint("TOPRIGHT", -16, -20)
@@ -227,6 +232,7 @@ local function createAppearance(panel)
 	return function()
 		direction:GenerateMenu()
 		display:GenerateMenu()
+		shape:GenerateMenu()
 		width:SetText(tostring(addon.db.width))
 		height:SetText(tostring(addon.db[addon:GetSizeSetting("height")]))
 		refreshOpacity()
