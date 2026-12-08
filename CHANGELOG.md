@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.15
+
+- At 100% power, extra particles spawn about half as often as the regular ones and are larger, brighter, and travel farther.
+
 ## 0.4.14
 
 - Restored the 0.4.4 flame and its original pace. The animation occasionally crosses into a matching reflected pose to vary the flicker.

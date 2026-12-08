@@ -37,6 +37,7 @@ local previewSecondsPerTier = 2.5
 local waveDuration, waveSpacing = 0.48, 0.085
 local burstFlash = { 0.12, 0.18, 0.24 }
 local burstSampleInterval = 0.05
+local fullPowerReach = 1.28
 
 local function lightTexture(frame, layer, file, blend)
 	local texture = frame:CreateTexture(nil, layer)
@@ -132,8 +133,8 @@ local function animateField(frame, direction, tier, elapsed, across, along)
 	frame.nextField:SetAlpha(tier.glow * blend)
 end
 
-local function spawnMote(frame, tier, style)
-	for _, mote in ipairs(frame.motes) do
+local function spawnMote(frame, tier, style, motes)
+	for _, mote in ipairs(motes) do
 		if not mote.age then
 			mote.age = 0
 			mote.brightness = 0.66 + random(frame) * 0.34
@@ -167,13 +168,24 @@ local function spawnMote(frame, tier, style)
 				mote.twinkleRate = 1.9 + random(frame) * 2.2
 				mote.size = (10 + random(frame) * 12) * style.size
 			end
+			if mote.fullPower then
+				mote.brightness = 0.35 + mote.brightness * 0.65
+				mote.size = mote.size * (style.bolt and 1.25 or 1.34)
+				if style.bolt then
+					mote.height = 0.13 + mote.height * 0.95
+					mote.drift = mote.drift * 1.35
+				else
+					mote.life = mote.life * 0.92
+				end
+			end
 			return
 		end
 	end
 end
 
 local function drawBolt(frame, mote, direction, tier, progress, sizeScale, across, along)
-	local span = along * math.min(mote.reach, frame.fill) * 0.91
+	local reachScale = mote.fullPower and fullPowerReach or 1
+	local span = along * math.min(mote.reach, frame.fill) * 0.91 * reachScale
 	local length = math.min(mote.size * sizeScale, span * 0.75)
 	local width = length * mote.aspect
 	local drift = math.min(mote.drift, span - length)
@@ -195,18 +207,21 @@ local function drawBolt(frame, mote, direction, tier, progress, sizeScale, acros
 		flash = 0.06
 	end
 	place(mote.texture, frame, direction, cross, (rise - along * 0.5) * direction.sign, width, length)
-	mote.texture:SetAlpha(math.min(1, tier.moteAlpha * mote.brightness * 1.28 * flash))
+	local brightness = mote.fullPower and 1.48 or 1.28
+	mote.texture:SetAlpha(math.min(1, tier.moteAlpha * mote.brightness * brightness * flash))
 end
 
 local function drawRisingMote(frame, mote, direction, tier, style, progress, sizeScale, across, along)
+	local reachScale = mote.fullPower and fullPowerReach or 1
+	local reach = along * mote.reach * reachScale
 	local width = mote.size * sizeScale
-	local length = math.min(width, along * mote.reach * 0.47)
+	local length = math.min(width, reach * 0.47)
 	local travel = progress * (style.fan and (1.23 - 0.23 * progress) or (0.82 + 0.18 * progress))
 	local wobble = style.wobble * (math.sin(mote.phase + mote.age * mote.wobble) - math.sin(mote.phase))
 	local room = across - width
 	local origin = mote.lane * room
-	local distance = along * mote.reach - length
-	local spread = mote.slope * (style.fan and distance or math.min(room, along * mote.reach * 1.15))
+	local distance = reach - length
+	local spread = mote.slope * (style.fan and distance or math.min(room, reach * 1.15))
 	local cross = origin + travel * spread
 	cross = cross + wobble * math.min(room, 145)
 	local edgeFade = 1
@@ -221,7 +236,7 @@ local function drawRisingMote(frame, mote, direction, tier, style, progress, siz
 	end
 	local rise = length * 0.5 + travel * distance
 	local fade = math.min(1, progress * 11, (1 - progress) * 4.5)
-	local crestFade = math.max(0, math.min(1, (along * frame.fill - rise) / length))
+	local crestFade = math.max(0, math.min(1, (along * frame.fill * reachScale - rise) / length))
 	local twinkle = 1
 	if style.twinkle then
 		local phase = (mote.age * mote.twinkleRate + mote.phase / (math.pi * 2)) % 1
@@ -231,9 +246,9 @@ local function drawRisingMote(frame, mote, direction, tier, style, progress, siz
 	mote.texture:SetAlpha(tier.moteAlpha * mote.brightness * fade * crestFade * twinkle * edgeFade)
 end
 
-local function animateMotes(frame, direction, tier, style, elapsed, across, along)
+local function animateMotes(frame, motes, direction, tier, style, elapsed, across, along)
 	local sizeScale = math.min(1, math.min(across, along) / 145)
-	for _, mote in ipairs(frame.motes) do
+	for _, mote in ipairs(motes) do
 		if mote.age then
 			mote.age = mote.age + elapsed
 			local progress = mote.age / mote.life
@@ -248,19 +263,40 @@ local function animateMotes(frame, direction, tier, style, elapsed, across, alon
 		end
 	end
 
-	frame.spawnDelay = frame.spawnDelay - elapsed
-	if frame.spawnDelay <= 0 then
-		spawnMote(frame, tier, style)
-		frame.spawnDelay = tier.interval / (style.speed * (style.density or 1)) * (0.50 + random(frame) * 1.14)
+	motes.spawnDelay = motes.spawnDelay - elapsed
+	if motes.spawnDelay <= 0 then
+		spawnMote(frame, tier, style, motes)
+		motes.spawnDelay = tier.interval * motes.intervalScale / (style.speed * (style.density or 1))
+			* (0.50 + random(frame) * 1.14)
 	end
 end
 
-local function clearMotes(frame)
-	for _, mote in ipairs(frame.motes) do
+local function clearMotes(motes)
+	for _, mote in ipairs(motes) do
 		mote.age = nil
 		mote.texture:SetAlpha(0)
 	end
-	frame.spawnDelay = 0
+	motes.spawnDelay = 0
+end
+
+local function createMotes(parent, count, fullPower)
+	local motes = { spawnDelay = 0, intervalScale = fullPower and 2 or 1, fullPower = fullPower }
+	for index = 1, count do
+		motes[index] = { texture = lightTexture(parent, "ARTWORK", "Ember.tga"), fullPower = fullPower }
+	end
+	return motes
+end
+
+local function styleMotes(motes, orientation, style, styleChanged, color)
+	local white = style.bolt and 0.54 or 0.34
+	if motes.fullPower then white = white + 0.16 end
+	local r, g, b = unpack(color)
+	for _, mote in ipairs(motes) do
+		local texture = mote.texture
+		if styleChanged then texture:SetTexture(media .. style.file) end
+		if style.bolt then setBoltCell(mote, orientation) else texture:SetTexCoord(unpack(orientation.coords)) end
+		texture:SetVertexColor(white + (1 - white) * r, white + (1 - white) * g, white + (1 - white) * b)
+	end
 end
 
 local function clearTierBurst(frame)
@@ -400,7 +436,10 @@ local function animate(frame, elapsed)
 	else
 		local tier = tiers[frame.currentTier]
 		animateField(frame, direction, tier, elapsed, across, along)
-		animateMotes(frame, direction, tier, frame.style, elapsed, across, along)
+		animateMotes(frame, frame.motes, direction, tier, frame.style, elapsed, across, along)
+		if frame.currentTier == 3 then
+			animateMotes(frame, frame.fullPowerMotes, direction, tier, frame.style, elapsed, across, along)
+		end
 	end
 	if frame.burstStart then animateTierBurst(frame, direction, across, along) end
 end
@@ -410,7 +449,6 @@ local function createVisual(parent)
 	frame.randomState = math.random(1, 2147483646)
 	frame.time, frame.waveBlend = 0, 0
 	frame.waveFrame, frame.waveReflected, frame.waveJoinDelay = math.floor(random(frame) * glowFrames), false, 0
-	frame.spawnDelay = 0
 	local layers = CreateFrame("Frame", nil, frame)
 	layers:SetAllPoints()
 	frame.layers = layers
@@ -424,10 +462,7 @@ local function createVisual(parent)
 	for _, texture in ipairs({ frame.body, frame.field, frame.nextField, frame.burstFlash }) do
 		texture:SetAllPoints()
 	end
-	frame.motes = {}
-	for index = 1, 30 do
-		frame.motes[index] = { texture = lightTexture(layers, "ARTWORK", "Ember.tga") }
-	end
+	frame.motes = createMotes(layers, 30, false)
 	local waveLayer = CreateFrame("Frame", nil, frame)
 	waveLayer:SetAllPoints()
 	waveLayer:SetFrameLevel(frame:GetFrameLevel() + 6)
@@ -440,7 +475,8 @@ local function createVisual(parent)
 	frame:SetScript("OnSizeChanged", function(self) animate(self, 0) end)
 	frame:SetScript("OnHide", function(self)
 		clearTierBurst(self)
-		clearMotes(self)
+		clearMotes(self.motes)
+		if self.fullPowerMotes then clearMotes(self.fullPowerMotes) end
 		if self.nativeGlowActive then
 			clearNativeBursts(self.nativeGlow)
 			self.nativeGlowActive = false
@@ -479,13 +515,31 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	end
 
 	local style = styles[powerType] or defaultStyle
-	if frame.direction == orientation and frame.color == color and frame.powerType == powerType and frame.baseCrop == baseCrop then
+	local styleChanged = frame.style ~= style
+	local newMotes = tier == 3 and not frame.fullPowerMotes
+	if newMotes then
+		frame.fullPowerMoteLayer = CreateFrame("Frame", nil, frame.layers)
+		frame.fullPowerMoteLayer:SetAllPoints()
+		frame.fullPowerMotes = createMotes(frame.fullPowerMoteLayer, 12, true)
+	end
+	if styleChanged then
+		clearMotes(frame.motes)
+		if frame.fullPowerMotes then clearMotes(frame.fullPowerMotes) end
+	end
+	if frame.fullPowerMotes and (previousTier ~= tier or styleChanged) then
+		frame.fullPowerMoteLayer:SetShown(tier == 3)
+		if tier == 3 then
+			frame.fullPowerMotes.spawnDelay = tiers[3].interval / style.speed
+		else
+			clearMotes(frame.fullPowerMotes)
+		end
+	end
+	if not newMotes and frame.direction == orientation and frame.color == color and frame.powerType == powerType
+		and frame.baseCrop == baseCrop then
 		if tier ~= previousTier then animate(frame, 0) end
 		return
 	end
 	if frame.direction ~= orientation then frame.fieldAcross = nil end
-	local styleChanged = frame.style ~= style
-	if styleChanged then clearMotes(frame) end
 	frame.direction, frame.color, frame.powerType, frame.style = orientation, color, powerType, style
 	frame.baseCrop = baseCrop
 	local r, g, b = unpack(color)
@@ -496,15 +550,11 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	frame.field:SetVertexColor(r, g, b)
 	frame.nextField:SetVertexColor(r, g, b)
 	frame.burstFlash:SetVertexColor(0.25 + 0.75 * r, 0.25 + 0.75 * g, 0.25 + 0.75 * b)
-	local coords = orientation.coords
-	local white = style.bolt and 0.54 or 0.34
-	for _, mote in ipairs(frame.motes) do
-		local texture = mote.texture
-		if styleChanged then texture:SetTexture(media .. style.file) end
-		if style.bolt then setBoltCell(mote, orientation) else texture:SetTexCoord(unpack(coords)) end
-		texture:SetVertexColor(white + (1 - white) * r, white + (1 - white) * g, white + (1 - white) * b)
+	styleMotes(frame.motes, orientation, style, styleChanged, color)
+	if frame.fullPowerMotes then
+		styleMotes(frame.fullPowerMotes, orientation, style, styleChanged or newMotes, color)
 	end
-	styleWaves(frame.waves, coords, r, g, b)
+	styleWaves(frame.waves, orientation.coords, r, g, b)
 	animate(frame, 0)
 end
 
@@ -563,6 +613,13 @@ local function configureNativeGlow(root)
 		end
 		track.curve, track.tier = curve, tier
 		root.active[#root.active + 1] = track
+	end
+	if Enum.LuaCurveType.Step then
+		local curve = C_CurveUtil.CreateCurve()
+		curve:SetType(Enum.LuaCurveType.Step)
+		curve:AddPoint(0, 0)
+		curve:AddPoint(addon.powerThresholds[3], 1)
+		root.fullPowerCurve = curve
 	end
 end
 
@@ -631,6 +688,11 @@ function addon:SetNativeResourceGlow(restricted, powerType, thresholds)
 		track.blend:SetAlpha(alpha)
 		track.blend:Show()
 	end
+	-- Only the full-power particles use a step. The regular glow still blends continuously between tiers.
+	local fullPowerLayer = root.tracks[3].visual.fullPowerMoteLayer
+	local ok, alpha = false, nil
+	if root.fullPowerCurve then ok, alpha = pcall(UnitPowerPercent, "player", powerType, false, root.fullPowerCurve) end
+	if ok then fullPowerLayer:SetAlpha(alpha) else fullPowerLayer:SetAlpha(0) end
 	root.burstDirty = thresholds ~= nil
 	return setNativeGlowShown(frame, true)
 end
