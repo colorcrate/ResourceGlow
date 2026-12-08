@@ -10,13 +10,7 @@ from pathlib import Path
 
 MEDIA = Path(__file__).resolve().parents[1] / "Media"
 Point = tuple[float, float]
-GLOW_GRID, GLOW_SIZE, GLOW_FRAME_COUNT = 16, 64, 64
-GLOW_MOTION = (
-    (0.024, 0.10, 0.00),
-    (0.054, 0.18, 0.00),
-    (0.098, 0.29, 0.01),
-    (0.145, 0.41, 0.035),
-)
+GLOW_SIZE = 128
 
 BOLT_COLUMNS, BOLT_ROWS, BOLT_SIZE = 4, 4, 64
 # The first eight sparks lean left. The last eight are drawn with the opposite lean.
@@ -45,39 +39,24 @@ def smoothstep(start: float, end: float, value: float) -> float:
     return t * t * (3.0 - 2.0 * t)
 
 
-def glow_alpha(x: float, y: float, phase: float, tier: int) -> float:
-    """A tapered plume with a soft lip below the pinned base and room above the crest."""
+def glow_alpha(x: float, y: float, plume: bool) -> float:
+    """A soft base and a tapered light plume for independently animated crests."""
     base = 0.27
     height = max(0.0, (y - base) / (1.0 - base))
     foot = smoothstep(0.0, base, y)
-    taper = (0.40 + 0.60 * foot) * (1.0 - 0.59 * smoothstep(0.04, 0.93, height))
-    lean = 0.095 * (0.68 * math.sin(2.0 * phase - height * 3.5)
-                    + 0.32 * math.sin(5.0 * phase + height * 2.5)) * smoothstep(0.07, 0.72, height)
+    taper = (0.40 + 0.60 * foot) * (1.0 - (0.58 if plume else 0.34) * smoothstep(0.04, 0.93, height))
+    lean = 0.10 * math.sin(height * 3.4) * smoothstep(0.02, 0.88, height) if plume else 0.0
     distance = abs(x - lean) / taper
-    plume = max(0.0, 1.0 - distance * distance) ** 1.65
-    wave_height, contrast, turbulence = GLOW_MOTION[tier]
-    ridge = 5.0 * phase + 0.72 * math.sin(2.0 * phase)
-    counter = 8.0 * phase + 0.36 * math.cos(3.0 * phase)
-    swell = 0.78 + 0.19 * math.sin(phase + 0.5) + 0.13 * math.sin(3.0 * phase - 0.9)
-    wave = wave_height * swell * (math.sin(ridge + x * 5.2) + 0.38 * math.sin(counter - x * 8.1))
-    wave += turbulence * math.sin(11.0 * phase + x * 13.0)
-    crest = height - wave * smoothstep(0.12, 0.66, height)
-    lift = foot * (1.0 - smoothstep(0.11, 0.94, crest))
-    bands = contrast * swell * (math.sin(ridge + x * 5.4 + height * 3.5)
-                                + 0.37 * math.sin(counter - x * 8.2 + height * 7.0))
-    density = 0.84 + bands * smoothstep(0.08, 0.48, height)
-    edge = 1.0 - smoothstep(0.59, 0.93, height)
-    return min(1.0, plume * lift * density * edge * (1.0 + 0.11 * tier))
+    feather = max(0.0, 1.0 - distance * distance) ** 1.65
+    if plume:
+        density = 0.57 + 0.43 * smoothstep(0.0, 0.29, height)
+        return foot * feather * density * (1.0 - smoothstep(0.44, 0.97, height))
+    return foot * feather * (1.0 - smoothstep(0.03, 0.72, height))
 
 
 def glow_atlas_alpha(column: int, row: int) -> float:
-    tile_row, y = divmod(row, GLOW_SIZE)
     tile_column, x = divmod(column, GLOW_SIZE)
-    # TGA rows start at the bottom. Animation frames start at the top left.
-    frame = (GLOW_GRID - tile_row - 1) * GLOW_GRID + tile_column
-    tier, step = divmod(frame, GLOW_FRAME_COUNT)
-    phase = math.tau * step / GLOW_FRAME_COUNT
-    return glow_alpha(2.0 * x / (GLOW_SIZE - 1) - 1.0, y / (GLOW_SIZE - 1), phase, tier)
+    return glow_alpha(2.0 * x / (GLOW_SIZE - 1) - 1.0, row / (GLOW_SIZE - 1), tile_column == 1)
 
 
 def ember_alpha(x: float, y: float) -> float:
@@ -159,7 +138,7 @@ def write_texture(name: str, width: int, height: int, alpha: Callable[[float, fl
 
 if __name__ == "__main__":
     MEDIA.mkdir(exist_ok=True)
-    write_tga("Glow.tga", GLOW_GRID * GLOW_SIZE, GLOW_GRID * GLOW_SIZE, glow_atlas_alpha)
+    write_tga("Glow.tga", 2 * GLOW_SIZE, GLOW_SIZE, glow_atlas_alpha)
     write_texture("Ember.tga", 32, 32, ember_alpha)
     write_texture("Star.tga", 64, 64, star_alpha)
     write_tga("Lightning.tga", BOLT_COLUMNS * BOLT_SIZE, BOLT_ROWS * BOLT_SIZE, lightning_atlas_alpha)

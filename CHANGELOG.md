@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.4.10
+
+- bugfix: The gradient has independently rising and fading crests, removing the visible pauses and reversals.
+- Rage lightning has a wider range of sizes. Some bolts last a little longer or change shape on their second flash.
+
 ## 0.4.9
 
 - Appearance offers a flat or naturally rounded base in both pinned and free-floating modes.

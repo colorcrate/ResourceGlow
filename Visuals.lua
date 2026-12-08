@@ -17,13 +17,13 @@ local styles = {
 local defaultStyle = { file = "Ember.tga", speed = 1.0, rise = 1.0, size = 1.0, wobble = 0.006, fan = math.rad(43) }
 
 local tiers = {
-	[0] = { wave = 0.14, glow = 0.39, body = 0.11, interval = 0.63, life = 3.5, moteAlpha = 0.43 },
-	[1] = { wave = 0.24, glow = 0.55, body = 0.24, interval = 0.40, life = 3.0, moteAlpha = 0.64 },
-	[2] = { wave = 0.48, glow = 0.68, body = 0.46, interval = 0.23, life = 2.3, moteAlpha = 0.80 },
-	[3] = { wave = 0.87, glow = 0.83, body = 0.92, interval = 0.105, life = 1.72, moteAlpha = 1.00 },
+	[0] = { swellRate = 0.25, swell = 0.18, glow = 0.39, body = 0.11, interval = 0.63, life = 3.5, moteAlpha = 0.43 },
+	[1] = { swellRate = 0.43, swell = 0.30, glow = 0.55, body = 0.24, interval = 0.40, life = 3.0, moteAlpha = 0.64 },
+	[2] = { swellRate = 0.69, swell = 0.52, glow = 0.68, body = 0.46, interval = 0.23, life = 2.3, moteAlpha = 0.80 },
+	[3] = { swellRate = 1.00, swell = 0.85, glow = 0.83, body = 0.92, interval = 0.105, life = 1.72, moteAlpha = 1.00 },
 }
 local minFill = 0.12
-local glowGrid, glowFrames, glowTile = 16, 64, 64 -- Four sequences in Glow.tga.
+local glowTile = 128 -- Glow.tga contains the base and one soft plume.
 local glowBaseCrop = 0.27 -- A flat base starts above the rounded section of Glow.tga.
 addon.tierLabels = { [0] = "Idle", "33%", "66%", "100%" }
 local previewSecondsPerTier = 2.5
@@ -65,7 +65,7 @@ local function setAtlasCell(texture, coords, cell, columns, rows, tileSize, crop
 end
 
 local function setGlowCell(frame, texture, cell)
-	setAtlasCell(texture, frame.direction.coords, cell, glowGrid, glowGrid, glowTile, frame.baseCrop)
+	setAtlasCell(texture, frame.direction.coords, cell, 2, 1, glowTile, frame.baseCrop)
 end
 
 local function setBoltCell(mote, direction)
@@ -76,6 +76,16 @@ local function random(frame)
 	-- A private random sequence keeps the displays independent.
 	frame.randomState = (frame.randomState * 16807) % 2147483647
 	return frame.randomState / 2147483647
+end
+
+local function startSwell(frame, swell, age)
+	swell.life = 0.62 + 0.86 * random(frame)
+	swell.age = age * swell.life
+	swell.origin = (random(frame) - 0.5) * 0.58
+	swell.drift = (random(frame) - 0.5) * 0.21
+	swell.width = 0.27 + 0.43 * random(frame)
+	swell.reach = 0.68 + 0.32 * random(frame)
+	swell.brightness = 0.32 + 0.38 * random(frame)
 end
 
 local function animateField(frame, direction, tier, elapsed, across, along)
@@ -89,33 +99,19 @@ local function animateField(frame, direction, tier, elapsed, across, along)
 		place(frame.gradient, frame, direction, 0, along * (fill - 1) * 0.5 * direction.sign, across, along * fill)
 	end
 
-	frame.waveHold = frame.waveHold - elapsed
-	if frame.waveHold <= 0 then
-		frame.waveHold = 0.40 + random(frame) * 1.2
-		local tempo = 0.62 + random(frame) * 0.84
-		frame.waveTarget = random(frame) < 0.14 and -tempo or tempo
+	-- Every plume grows outward and fades on its own. There is no shared timeline to reverse or loop.
+	local riseTime = elapsed * tier.swellRate * frame.style.speed
+	for _, swell in ipairs(frame.swells) do
+		swell.age = swell.age + riseTime
+		if swell.age >= swell.life then startSwell(frame, swell, 0) end
+		local age = swell.age / swell.life
+		local width = across * swell.width * (0.78 + 0.22 * age)
+		local length = along * fill * swell.reach * (0.45 + 0.55 * (1 - (1 - age) ^ 2))
+		local limit = (across - width) * 0.5
+		local cross = math.max(-limit, math.min(limit, across * (swell.origin + swell.drift * age)))
+		place(swell.texture, frame, direction, cross, (length - along) * 0.5 * direction.sign, width, length)
+		swell.texture:SetAlpha(tier.swell * swell.brightness * math.sin(math.pi * age) ^ 1.35)
 	end
-	frame.waveTempo = frame.waveTempo + (frame.waveTarget - frame.waveTempo) * (1 - math.exp(-elapsed * 3.5))
-	frame.waveTime = (frame.waveTime + elapsed * tier.wave * frame.style.speed * frame.waveTempo / 5) % 1
-	local phase = frame.waveTime * glowFrames
-	local step = math.floor(phase)
-	local offset = frame.currentTier * glowFrames
-	local cell = offset + step
-	if frame.glowCell ~= cell then
-		frame.glowCell = cell
-		local nextCell = offset + (step + 1) % glowFrames
-		setGlowCell(frame, frame.field, cell)
-		setGlowCell(frame, frame.nextField, nextCell)
-		setGlowCell(frame, frame.body, cell)
-		setGlowCell(frame, frame.nextBody, nextCell)
-		setGlowCell(frame, frame.burstFlash, cell)
-	end
-	local blend = phase - step
-	frame.field:SetAlpha(tier.glow * (1 - blend))
-	frame.nextField:SetAlpha(tier.glow * blend)
-	-- The blended body adds pigment on bright backgrounds.
-	frame.body:SetAlpha(tier.body * (1 - blend))
-	frame.nextBody:SetAlpha(tier.body * blend)
 end
 
 local function spawnMote(frame, tier, style)
@@ -125,12 +121,19 @@ local function spawnMote(frame, tier, style)
 			mote.brightness = 0.66 + random(frame) * 0.34
 			mote.reach = frame.fill
 			if style.bolt then
-				mote.life = 0.078 + random(frame) * 0.066
+				mote.life = 0.072 + random(frame) * 0.064
+				if random(frame) < 0.26 then mote.life = mote.life + 0.028 + random(frame) * 0.022 end
 				mote.height = random(frame) ^ 1.8 * 0.88
 				mote.variant = math.floor(random(frame) * 16)
 				local angle = math.rad(25 + (mote.variant % 8) * 5)
 				mote.slope = math.tan(angle) * (mote.variant < 8 and -1 or 1)
-				mote.size = 9 + random(frame) * 17
+				mote.restrikeVariant = nil
+				if random(frame) < 0.38 then
+					local bank = math.floor(mote.variant / 8) * 8
+					mote.restrikeVariant = bank + (mote.variant - bank + 1 + math.floor(random(frame) * 7)) % 8
+				end
+				mote.size = 6 + random(frame) ^ 1.32 * 27
+				mote.aspect = 0.39 + random(frame) * 0.16
 				mote.drift = 2 + random(frame) * 3
 				setBoltCell(mote, frame.direction)
 			else
@@ -154,13 +157,17 @@ end
 local function drawBolt(frame, mote, direction, tier, progress, sizeScale, across, along)
 	local span = along * math.min(mote.reach, frame.fill) * 0.91
 	local length = math.min(mote.size * sizeScale, span * 0.75)
-	local width = length * 0.47
+	local width = length * mote.aspect
 	local drift = math.min(mote.drift, span - length)
 	local crossSign = direction.vertical and direction.sign or -direction.sign
 	local start = length * 0.5 + (span - length - drift) * mote.height
 	local rise = start + drift * progress
 	local slope = math.min(math.abs(mote.slope), (across - width) * 0.48 / (start + drift))
 	local cross = rise * slope * (mote.slope < 0 and -1 or 1) * crossSign
+	if mote.restrikeVariant and progress >= 0.36 then
+		mote.variant, mote.restrikeVariant = mote.restrikeVariant, nil
+		setBoltCell(mote, direction)
+	end
 	local flash = 1
 	if progress >= 0.68 then
 		flash = 0.76 * ((1 - progress) / 0.32) ^ 2
@@ -383,8 +390,7 @@ end
 local function createVisual(parent)
 	local frame = CreateFrame("Frame", nil, parent)
 	frame.randomState = math.random(1, 2147483646)
-	frame.time, frame.waveTime = 0, random(frame)
-	frame.waveHold, frame.waveTempo = 0, 1
+	frame.time = 0
 	frame.spawnDelay = 0
 	local layers = CreateFrame("Frame", nil, frame)
 	layers:SetAllPoints()
@@ -393,12 +399,16 @@ local function createVisual(parent)
 	gradient:SetFrameLevel(layers:GetFrameLevel())
 	frame.gradient = gradient
 	frame.body = lightTexture(gradient, "BACKGROUND", "Glow.tga", "BLEND")
-	frame.nextBody = lightTexture(gradient, "BACKGROUND", "Glow.tga", "BLEND")
 	frame.field = lightTexture(gradient, "BORDER", "Glow.tga")
-	frame.nextField = lightTexture(gradient, "BORDER", "Glow.tga")
-	frame.burstFlash = lightTexture(gradient, "ARTWORK", "Glow.tga")
-	for _, texture in ipairs({ frame.body, frame.nextBody, frame.field, frame.nextField, frame.burstFlash }) do
+	frame.burstFlash = lightTexture(gradient, "OVERLAY", "Glow.tga")
+	for _, texture in ipairs({ frame.body, frame.field, frame.burstFlash }) do
 		texture:SetAllPoints()
+	end
+	frame.swells = {}
+	for index = 1, 4 do
+		local swell = { texture = lightTexture(gradient, "ARTWORK", "Glow.tga") }
+		startSwell(frame, swell, (index - 1) / 4)
+		frame.swells[index] = swell
 	end
 	frame.motes = {}
 	for index = 1, 30 do
@@ -425,7 +435,7 @@ local function createVisual(parent)
 		end
 		self.currentTier, self.fill = nil, nil
 		self.burstFraction, self.burstThresholds = nil, nil
-		self.direction, self.glowCell = nil, nil
+		self.direction = nil
 	end)
 	return frame
 end
@@ -441,6 +451,10 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	end
 	local previousTier = frame.currentTier
 	frame.currentTier = tier
+	if previousTier ~= tier then
+		frame.body:SetAlpha(tiers[tier].body)
+		frame.field:SetAlpha(tiers[tier].glow)
+	end
 	if frame == self.preview then
 		if not self.db.burstsEnabled or frame.powerType ~= powerType then
 			clearTierBurst(frame)
@@ -460,12 +474,16 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	frame.direction, frame.color, frame.powerType, frame.style = orientation, color, powerType, style
 	frame.baseCrop = baseCrop
 	local r, g, b = unpack(color)
-	frame.glowCell = nil
 	frame.body:SetVertexColor(0.57 * r, 0.57 * g, 0.57 * b)
-	frame.nextBody:SetVertexColor(0.57 * r, 0.57 * g, 0.57 * b)
 	frame.field:SetVertexColor(r, g, b)
-	frame.nextField:SetVertexColor(r, g, b)
 	frame.burstFlash:SetVertexColor(0.25 + 0.75 * r, 0.25 + 0.75 * g, 0.25 + 0.75 * b)
+	setGlowCell(frame, frame.body, 0)
+	setGlowCell(frame, frame.field, 0)
+	setGlowCell(frame, frame.burstFlash, 0)
+	for _, swell in ipairs(frame.swells) do
+		setGlowCell(frame, swell.texture, 1)
+		swell.texture:SetVertexColor(r, g, b)
+	end
 	local coords = orientation.coords
 	local white = style.bolt and 0.44 or 0.34
 	for _, mote in ipairs(frame.motes) do
