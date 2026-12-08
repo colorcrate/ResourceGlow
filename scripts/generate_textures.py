@@ -13,8 +13,9 @@ from pathlib import Path
 MEDIA = Path(__file__).resolve().parents[1] / "Media"
 Point = tuple[float, float]
 GLOW_GRID, GLOW_SIZE, GLOW_FRAMES = 16, 64, 128
-GLOW_AMPLITUDES = ((0.035, 0.10), (0.075, 0.18), (0.145, 0.29), (0.222, 0.41))
-CREST_POINTS = (-0.80, -0.40, 0.0, 0.40, 0.80)
+GLOW_BASE = 0.27
+GLOW_AMPLITUDES = ((0.035, 0.10, 0.04), (0.084, 0.18, 0.08), (0.18, 0.29, 0.18), (0.30, 0.36, 0.29))
+CREST_POINTS = (-0.84, -0.56, -0.28, 0.0, 0.28, 0.56, 0.84)
 
 BOLT_COLUMNS, BOLT_ROWS, BOLT_SIZE = 4, 4, 64
 # The first eight sparks lean left. The last eight are drawn with the opposite lean.
@@ -70,27 +71,38 @@ GLOW_MOTION = tuple(glow_motion(tier) for tier in range(4))
 def glow_column(tier: int, step: int, column: int) -> tuple[float, float, float, float]:
     x = 2.0 * column / (GLOW_SIZE - 1) - 1.0
     heights, densities, lean = GLOW_MOTION[tier]
-    weights = tuple(math.exp(-((x - center) / 0.36) ** 2) for center in CREST_POINTS)
+    weights = tuple(math.exp(-((x - center) / 0.23) ** 2) for center in CREST_POINTS)
     total = sum(weights)
-    wave, contrast = GLOW_AMPLITUDES[tier]
+    wave, contrast, _ = GLOW_AMPLITUDES[tier]
     crest = sum(weight * track[step] for weight, track in zip(weights, heights)) / total
     density = sum(weight * track[step] for weight, track in zip(weights, densities)) / total
     return x, wave * crest, contrast * density, 0.105 * lean[step]
 
 
-def glow_alpha(y: float, x: float, wave: float, density: float, lean: float, tier: int) -> float:
-    """One connected plume, with the noise shaping a continuous crest across its width."""
-    base = 0.27
-    height = max(0.0, (y - base) / (1.0 - base))
-    foot = smoothstep(0.0, base, y)
-    taper = (0.40 + 0.60 * foot) * (1.0 - 0.57 * smoothstep(0.04, 0.93, height))
+def glow_alpha(y: float, x: float, wave: float, density: float, lean: float, tier: int, phase: float) -> float:
+    """A steady core with streaks that travel outward into a single tapering crest."""
+    height = max(0.0, (y - GLOW_BASE) / (1.0 - GLOW_BASE))
+    foot = smoothstep(0.0, GLOW_BASE, y)
+    taper = (0.40 + 0.60 * foot) * (1.0 - 0.63 * smoothstep(0.04, 0.92, height))
     distance = abs(x - lean * smoothstep(0.05, 0.82, height)) / taper
     feather = max(0.0, 1.0 - distance * distance) ** 1.65
-    crest = height - wave * smoothstep(0.08, 0.60, height)
-    lift = 1.0 - smoothstep(0.11, 0.94, crest)
-    brightness = 0.86 + density * smoothstep(0.08, 0.52, height)
-    headroom = 1.0 - smoothstep(0.62, 0.94, height)
+    flow = 0.68 * math.sin(11.0 * phase - 9.0 * height + 13.0 * x + 5.0 * wave)
+    flow += 0.32 * math.sin(17.0 * phase - 14.0 * height - 9.0 * x + 4.0 * density)
+    streak = GLOW_AMPLITUDES[tier][2] * flow
+    crest = height - (wave + 0.43 * streak) * smoothstep(0.20, 0.62, height)
+    lift = 1.0 - smoothstep(0.16, 0.97, crest)
+    brightness = 0.86 + (0.50 * density + streak) * smoothstep(0.23, 0.58, height)
+    headroom = 1.0 - smoothstep(0.70, 0.96, height)
     return min(1.0, foot * feather * lift * brightness * headroom * (1.0 + 0.11 * tier))
+
+
+def glow_body_alpha(x: float, y: float) -> float:
+    """Static tinted base behind the animated light, including the rounded foot."""
+    height = max(0.0, (y - GLOW_BASE) / (1.0 - GLOW_BASE))
+    foot = smoothstep(0.0, GLOW_BASE, y)
+    taper = (0.40 + 0.60 * foot) * (1.0 - 0.43 * smoothstep(0.10, 0.75, height))
+    feather = max(0.0, 1.0 - (x / taper) ** 2) ** 1.72
+    return foot * feather * (1.0 - smoothstep(0.10, 0.72, height))
 
 
 def glow_atlas_alpha(column: int, row: int, first_tier: int) -> float:
@@ -100,7 +112,7 @@ def glow_atlas_alpha(column: int, row: int, first_tier: int) -> float:
     frame = (GLOW_GRID - tile_row - 1) * GLOW_GRID + tile_column
     tier, step = divmod(frame, GLOW_FRAMES)
     tier += first_tier
-    return glow_alpha(y / (GLOW_SIZE - 1), *glow_column(tier, step, x), tier)
+    return glow_alpha(y / (GLOW_SIZE - 1), *glow_column(tier, step, x), tier, math.tau * step / GLOW_FRAMES)
 
 
 def ember_alpha(x: float, y: float) -> float:
@@ -185,6 +197,7 @@ if __name__ == "__main__":
     atlas_size = GLOW_GRID * GLOW_SIZE
     for name, first_tier in (("Glow.tga", 0), ("GlowHigh.tga", 2)):
         write_tga(name, atlas_size, atlas_size, lambda x, y: glow_atlas_alpha(x, y, first_tier))
+    write_texture("GlowBody.tga", 128, 128, glow_body_alpha)
     write_texture("Ember.tga", 32, 32, ember_alpha)
     write_texture("Star.tga", 64, 64, star_alpha)
     write_tga("Lightning.tga", BOLT_COLUMNS * BOLT_SIZE, BOLT_ROWS * BOLT_SIZE, lightning_atlas_alpha)

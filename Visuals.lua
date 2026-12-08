@@ -99,15 +99,11 @@ local function animateField(frame, direction, tier, elapsed, across, along)
 		local nextCell = offset + (step + 1) % glowFrames
 		setGlowCell(frame, frame.field, cell)
 		setGlowCell(frame, frame.nextField, nextCell)
-		setGlowCell(frame, frame.body, cell)
-		setGlowCell(frame, frame.nextBody, nextCell)
 		setGlowCell(frame, frame.burstFlash, cell)
 	end
 	local blend = frame.waveTime - step
 	frame.field:SetAlpha(tier.glow * (1 - blend))
 	frame.nextField:SetAlpha(tier.glow * blend)
-	frame.body:SetAlpha(tier.body * (1 - blend))
-	frame.nextBody:SetAlpha(tier.body * blend)
 end
 
 local function spawnMote(frame, tier, style)
@@ -394,12 +390,12 @@ local function createVisual(parent)
 	local gradient = CreateFrame("Frame", nil, layers)
 	gradient:SetFrameLevel(layers:GetFrameLevel())
 	frame.gradient = gradient
-	frame.body = lightTexture(gradient, "BACKGROUND", "Glow.tga", "BLEND")
-	frame.nextBody = lightTexture(gradient, "BACKGROUND", "Glow.tga", "BLEND")
+	frame.body = lightTexture(gradient, "BACKGROUND", "GlowBody.tga", "BLEND")
 	frame.field = lightTexture(gradient, "BORDER", "Glow.tga")
 	frame.nextField = lightTexture(gradient, "BORDER", "Glow.tga")
 	frame.burstFlash = lightTexture(gradient, "OVERLAY", "Glow.tga")
-	frame.glowTextures = { frame.body, frame.nextBody, frame.field, frame.nextField, frame.burstFlash }
+	frame.glowTextures = { frame.field, frame.nextField, frame.burstFlash }
+	frame.body:SetAllPoints()
 	for _, texture in ipairs(frame.glowTextures) do
 		texture:SetAllPoints()
 	end
@@ -444,6 +440,7 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	end
 	local previousTier = frame.currentTier
 	frame.currentTier = tier
+	if previousTier ~= tier then frame.body:SetAlpha(tiers[tier].body) end
 	local atlas = tier < 2 and "Glow.tga" or "GlowHigh.tga"
 	if frame.glowAtlas ~= atlas then
 		frame.glowAtlas, frame.glowCell = atlas, nil
@@ -469,8 +466,9 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	frame.baseCrop = baseCrop
 	local r, g, b = unpack(color)
 	frame.glowCell = nil
+	-- Keep the pigment behind the additive crossfade steady. Fading two BLEND layers lowers their combined opacity.
+	setAtlasCell(frame.body, orientation.coords, 0, 1, 1, 128, baseCrop)
 	frame.body:SetVertexColor(0.57 * r, 0.57 * g, 0.57 * b)
-	frame.nextBody:SetVertexColor(0.57 * r, 0.57 * g, 0.57 * b)
 	frame.field:SetVertexColor(r, g, b)
 	frame.nextField:SetVertexColor(r, g, b)
 	frame.burstFlash:SetVertexColor(0.25 + 0.75 * r, 0.25 + 0.75 * g, 0.25 + 0.75 * b)

@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.4.12
+
+- bugfix: The bright core stays steady as the gradient changes frames.
+- Flowing streaks rise into a taller, flame-like crest while the base stays connected.
+
 ## 0.4.11
 
 - bugfix: The gradient moves as one continuous shape with a more varied crest and no visible stop or reversal.

@@ -24,7 +24,8 @@ def main() -> int:
     # Explicit allowlist: no Git metadata, scripts, caches, or build outputs ship.
     files = [
         "ResourceGlow.toc", "Core.lua", "Visuals.lua", "Options.lua",
-        "Media/Glow.tga", "Media/GlowHigh.tga", "Media/Ember.tga", "Media/Star.tga", "Media/Lightning.tga", "Media/Wave.tga",
+        "Media/Glow.tga", "Media/GlowHigh.tga", "Media/GlowBody.tga", "Media/Ember.tga", "Media/Star.tga",
+        "Media/Lightning.tga", "Media/Wave.tga",
         "README.md", "CHANGELOG.md", "LICENSE",
     ]
     for relative in files:
