@@ -16,6 +16,7 @@ addon.maxSize = { width = 1400, height = 900 }
 local defaults = {
 	width = 600,
 	height = 300,
+	pinnedHeight = 75,
 	point = "CENTER",
 	relativePoint = "CENTER",
 	x = 0,
@@ -51,6 +52,11 @@ function addon:ClampSize(axis, size)
 	return math.max(self.minSize, math.min(self.maxSize[axis], math.floor(size + 0.5)))
 end
 
+function addon:GetSizeSetting(axis)
+	if axis == "height" and self.db.pinToPRD then return "pinnedHeight" end
+	return axis
+end
+
 local function validChoice(choices, value)
 	for _, choice in ipairs(choices) do
 		if choice[1] == value then return value end
@@ -66,6 +72,11 @@ local function normalizeSettings(saved)
 	end
 	settings.width = addon:ClampSize("width", settings.width)
 	settings.height = addon:ClampSize("height", settings.height)
+	-- Older pinned setups used the same height setting as free-floating mode.
+	if type(saved.pinnedHeight) ~= "number" and saved.pinToPRD == true and settings.height ~= defaults.height then
+		settings.pinnedHeight = settings.height
+	end
+	settings.pinnedHeight = addon:ClampSize("height", settings.pinnedHeight)
 	settings.opacity = math.max(0, math.min(1, settings.opacity))
 	local color = saved.color
 	if type(color) == "table" and type(color[1]) == "number" and type(color[2]) == "number" and type(color[3]) == "number" then
@@ -191,7 +202,7 @@ local function updatePRDPosition(addon)
 		if width then
 			addon.glow:ClearAllPoints()
 			addon.glow:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", x, y)
-			addon.glow:SetSize(width, addon.db.height)
+			addon.glow:SetSize(width, addon.db.pinnedHeight)
 		end
 		addon:ResizePreview()
 	end
@@ -318,7 +329,7 @@ function addon:ApplyPosition()
 	prdTracker:SetShown(db.pinToPRD)
 	self.glow:SetClampedToScreen(not db.pinToPRD)
 	if db.pinToPRD then
-		self.glow:SetHeight(db.height)
+		self.glow:SetHeight(db.pinnedHeight)
 		updatePRDPosition(self)
 	else
 		self.prdX, self.prdY, self.prdWidth = nil, nil, nil

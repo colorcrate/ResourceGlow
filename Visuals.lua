@@ -703,6 +703,7 @@ function addon:ResizePreview()
 	if width <= 12 or height <= 12 then return end
 	local db = self.db
 	local glowWidth = self.prdWidth or db.width
-	local scale = math.min((width - 12) / glowWidth, (height - 12) / db.height, 1)
-	self.preview:SetSize(glowWidth * scale, db.height * scale)
+	local glowHeight = db[self:GetSizeSetting("height")]
+	local scale = math.min((width - 12) / glowWidth, (height - 12) / glowHeight, 1)
+	self.preview:SetSize(glowWidth * scale, glowHeight * scale)
 end

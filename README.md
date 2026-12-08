@@ -10,7 +10,7 @@ Open **Esc > Options > AddOns > ResourceGlow**, or type `/rg`. Changes apply imm
 - Under **Show glow**, choose combat, an attackable target, either, both, or always. New installs show the glow in combat or whenever you have an attackable target selected.
 - Set **Opacity** from 0% to 100%. Choose a custom glow color or select **Use resource color** to restore the automatic colors.
 - Set the width and height, or click **Move / Resize** to drag the glow or its lower-right handle. Click **Done** to lock it in place.
-- **Pin to top of Personal Resource Display** is on by default for new setups. The glow follows the top visible PRD bar, including when a form change adds or removes bars. It is slightly wider than the PRD and appears when the PRD is visible.
+- **Pin to top of Personal Resource Display** is on by default for new setups. The glow follows the top visible PRD bar, including when a form change adds or removes bars. It is slightly wider than the PRD and appears when the PRD is visible. Pinned mode defaults to a height of 75 and saves its height separately.
 - Turn **Enable bursts** on or off. On the **Energy**, **Mana**, and **Rage** tabs, enter a spell name or ID in **Burst 1**, **Burst 2**, or **Burst 3** to fire when you gain enough resource to pay its minimum cost. Empty slots use 33%, 66%, and 100% respectively. If one gain crosses several breakpoints, the highest cost crossed fires. Equal costs use the higher-numbered slot.
 - Open **Profiles** under ResourceGlow to save a named snapshot or load an existing one. Profiles are shared across characters on your account. Load a snapshot, try changes, and choose **Update profile** when you want to save over it.
 

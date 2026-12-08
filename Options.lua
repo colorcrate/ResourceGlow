@@ -68,15 +68,16 @@ local function sizeInput(panel, axis, x, y)
 		if not userInput then return end
 		local size = tonumber(self:GetText())
 		if size and size == addon:ClampSize(axis, size) then
-			addon.db[axis] = size
+			addon.db[addon:GetSizeSetting(axis)] = size
 			addon:ApplyPosition()
 		end
 	end)
 	control:SetScript("OnEditFocusLost", function(self)
-		local size = tonumber(self:GetText()) or addon.db[axis]
-		addon.db[axis] = addon:ClampSize(axis, size)
+		local setting = addon:GetSizeSetting(axis)
+		local size = tonumber(self:GetText()) or addon.db[setting]
+		addon.db[setting] = addon:ClampSize(axis, size)
 		addon:ApplyPosition()
-		self:SetText(tostring(addon.db[axis]))
+		self:SetText(tostring(addon.db[setting]))
 	end)
 	return control
 end
@@ -227,7 +228,7 @@ local function createAppearance(panel)
 		direction:GenerateMenu()
 		display:GenerateMenu()
 		width:SetText(tostring(addon.db.width))
-		height:SetText(tostring(addon.db.height))
+		height:SetText(tostring(addon.db[addon:GetSizeSetting("height")]))
 		refreshOpacity()
 		refreshColor()
 		if addon.db.pinToPRD then width:Disable() else width:Enable() end

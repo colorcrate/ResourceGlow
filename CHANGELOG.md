@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.8
+
+- The glow defaults to a height of 75 when pinned to the Personal Resource Display. Pinned and free-floating heights are saved separately.
+
 ## 0.4.7
 
 - Rage lightning fans out at a slightly wider angle.
