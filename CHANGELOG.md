@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.13
+
+- A single flame tip bends and flickers above the steady base. The glow moves faster, with a longer sequence at full power.
+
 ## 0.4.12
 
 - bugfix: The bright core stays steady as the gradient changes frames.

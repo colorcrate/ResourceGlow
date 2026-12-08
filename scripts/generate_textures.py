@@ -12,10 +12,11 @@ from pathlib import Path
 
 MEDIA = Path(__file__).resolve().parents[1] / "Media"
 Point = tuple[float, float]
-GLOW_GRID, GLOW_SIZE, GLOW_FRAMES = 16, 64, 128
+GLOW_GRID, GLOW_SIZE = 16, 64
+GLOW_FRAMES = (80, 80, 96, 256)
 GLOW_BASE = 0.27
-GLOW_AMPLITUDES = ((0.035, 0.10, 0.04), (0.084, 0.18, 0.08), (0.18, 0.29, 0.18), (0.30, 0.36, 0.29))
-CREST_POINTS = (-0.84, -0.56, -0.28, 0.0, 0.28, 0.56, 0.84)
+# Bend, stretch, and internal flicker increase as the flame gains energy.
+GLOW_AMPLITUDES = ((0.055, 0.040, 0.04), (0.105, 0.06, 0.07), (0.20, 0.09, 0.13), (0.30, 0.12, 0.20))
 
 BOLT_COLUMNS, BOLT_ROWS, BOLT_SIZE = 4, 4, 64
 # The first eight sparks lean left. The last eight are drawn with the opposite lean.
@@ -44,75 +45,79 @@ def smoothstep(start: float, end: float, value: float) -> float:
     return t * t * (3.0 - 2.0 * t)
 
 
-def noise_track(rng: random.Random, keys: int) -> tuple[float, ...]:
+def noise_track(rng: random.Random, keys: int, frames: int) -> tuple[float, ...]:
     """Smooth, periodic noise with a different time offset for each track."""
     samples = [rng.uniform(-1.0, 1.0) for _ in range(keys)]
     offset = rng.uniform(0, keys)
     output = []
-    for step in range(GLOW_FRAMES):
-        time = offset + step * keys / GLOW_FRAMES
+    for step in range(frames):
+        time = offset + step * keys / frames
         index = math.floor(time)
         t = smoothstep(0.0, 1.0, time - index)
         output.append(samples[index % keys] * (1 - t) + samples[(index + 1) % keys] * t)
     return tuple(output)
 
 
-def glow_motion(tier: int) -> tuple:
+def glow_motion(tier: int) -> tuple[tuple[float, ...], tuple[float, ...]]:
     rng = random.Random(84021 + tier)
-    heights = tuple(noise_track(rng, rng.randint(13, 21)) for _ in CREST_POINTS)
-    densities = tuple(noise_track(rng, rng.randint(19, 31)) for _ in CREST_POINTS)
-    return heights, densities, noise_track(rng, 9)
+    frames = GLOW_FRAMES[tier]
+    return noise_track(rng, frames // 7, frames), noise_track(rng, frames // 10, frames)
 
 
 GLOW_MOTION = tuple(glow_motion(tier) for tier in range(4))
 
 
+def sample_track(track: tuple[float, ...], position: float) -> float:
+    index = math.floor(position)
+    blend = position - index
+    return track[index % len(track)] * (1.0 - blend) + track[(index + 1) % len(track)] * blend
+
+
 @lru_cache(maxsize=None)
-def glow_column(tier: int, step: int, column: int) -> tuple[float, float, float, float]:
-    x = 2.0 * column / (GLOW_SIZE - 1) - 1.0
-    heights, densities, lean = GLOW_MOTION[tier]
-    weights = tuple(math.exp(-((x - center) / 0.23) ** 2) for center in CREST_POINTS)
-    total = sum(weights)
-    wave, contrast, _ = GLOW_AMPLITUDES[tier]
-    crest = sum(weight * track[step] for weight, track in zip(weights, heights)) / total
-    density = sum(weight * track[step] for weight, track in zip(weights, densities)) / total
-    return x, wave * crest, contrast * density, 0.105 * lean[step]
-
-
-def glow_alpha(y: float, x: float, wave: float, density: float, lean: float, tier: int, phase: float) -> float:
-    """A steady core with streaks that travel outward into a single tapering crest."""
+def flame_profile(tier: int, step: int, row: int) -> tuple[float, float, float, float, float]:
+    y = row / (GLOW_SIZE - 1)
     height = max(0.0, (y - GLOW_BASE) / (1.0 - GLOW_BASE))
     foot = smoothstep(0.0, GLOW_BASE, y)
-    taper = (0.40 + 0.60 * foot) * (1.0 - 0.63 * smoothstep(0.04, 0.92, height))
-    distance = abs(x - lean * smoothstep(0.05, 0.82, height)) / taper
+    bends, stretches = GLOW_MOTION[tier]
+    bend, stretch, flicker = GLOW_AMPLITUDES[tier]
+    upper = smoothstep(0.18, 0.88, height)
+    # Each cross-section follows the same curve with a delay, so a bend travels up the flame.
+    axis = bend * upper * (sample_track(bends, step - height * 9.0) + 0.20 * bends[step])
+    stretched = height / (1.0 + stretch * upper * stretches[step])
+    taper = (0.40 + 0.60 * foot) * (0.115 + 0.885 * (1.0 - smoothstep(0.03, 0.93, stretched)) ** 1.30)
+    fade = (1.0 - smoothstep(0.27, 0.99, stretched)) * (1.0 - smoothstep(0.76, 0.96, height))
+    strength = foot * fade * (1.0 + 0.11 * tier)
+    phase = math.tau * (step - height * 13.0) / GLOW_FRAMES[tier]
+    flow = 0.62 * math.sin((GLOW_FRAMES[tier] // 8) * phase) + 0.38 * math.sin((GLOW_FRAMES[tier] // 13) * phase + 1.7)
+    heat = 0.86 + flicker * flow * smoothstep(0.22, 0.60, height)
+    return axis, taper, strength, heat, smoothstep(0.22, 0.56, height)
+
+
+def glow_alpha(x: float, axis: float, taper: float, strength: float, heat: float, upper: float) -> float:
+    """A single tapered cross-section whose tip can curl while its base stays steady."""
+    if strength == 0.0:
+        return 0.0
+    distance = abs(x - axis) / taper
     feather = max(0.0, 1.0 - distance * distance) ** 1.65
-    flow = 0.68 * math.sin(11.0 * phase - 9.0 * height + 13.0 * x + 5.0 * wave)
-    flow += 0.32 * math.sin(17.0 * phase - 14.0 * height - 9.0 * x + 4.0 * density)
-    streak = GLOW_AMPLITUDES[tier][2] * flow
-    crest = height - (wave + 0.43 * streak) * smoothstep(0.20, 0.62, height)
-    lift = 1.0 - smoothstep(0.16, 0.97, crest)
-    brightness = 0.86 + (0.50 * density + streak) * smoothstep(0.23, 0.58, height)
-    headroom = 1.0 - smoothstep(0.70, 0.96, height)
-    return min(1.0, foot * feather * lift * brightness * headroom * (1.0 + 0.11 * tier))
+    return min(1.0, strength * feather * (heat + 0.13 * upper * feather))
 
 
 def glow_body_alpha(x: float, y: float) -> float:
     """Static tinted base behind the animated light, including the rounded foot."""
     height = max(0.0, (y - GLOW_BASE) / (1.0 - GLOW_BASE))
     foot = smoothstep(0.0, GLOW_BASE, y)
-    taper = (0.40 + 0.60 * foot) * (1.0 - 0.43 * smoothstep(0.10, 0.75, height))
+    taper = (0.40 + 0.60 * foot) * (1.0 - 0.55 * smoothstep(0.10, 0.71, height))
     feather = max(0.0, 1.0 - (x / taper) ** 2) ** 1.72
-    return foot * feather * (1.0 - smoothstep(0.10, 0.72, height))
+    return foot * feather * (1.0 - smoothstep(0.10, 0.62, height))
 
 
-def glow_atlas_alpha(column: int, row: int, first_tier: int) -> float:
+def glow_atlas_alpha(column: int, row: int, poses: tuple[tuple[int, int], ...]) -> float:
     tile_row, y = divmod(row, GLOW_SIZE)
     tile_column, x = divmod(column, GLOW_SIZE)
     # TGA rows start at the bottom. Animation frames start at the top left.
     frame = (GLOW_GRID - tile_row - 1) * GLOW_GRID + tile_column
-    tier, step = divmod(frame, GLOW_FRAMES)
-    tier += first_tier
-    return glow_alpha(y / (GLOW_SIZE - 1), *glow_column(tier, step, x), tier, math.tau * step / GLOW_FRAMES)
+    tier, step = poses[frame]
+    return glow_alpha(2.0 * x / (GLOW_SIZE - 1) - 1.0, *flame_profile(tier, step, y))
 
 
 def ember_alpha(x: float, y: float) -> float:
@@ -195,8 +200,9 @@ def write_texture(name: str, width: int, height: int, alpha: Callable[[float, fl
 if __name__ == "__main__":
     MEDIA.mkdir(exist_ok=True)
     atlas_size = GLOW_GRID * GLOW_SIZE
-    for name, first_tier in (("Glow.tga", 0), ("GlowHigh.tga", 2)):
-        write_tga(name, atlas_size, atlas_size, lambda x, y: glow_atlas_alpha(x, y, first_tier))
+    for name, tiers in (("Glow.tga", (0, 1, 2)), ("GlowHigh.tga", (3,))):
+        poses = tuple((tier, step) for tier in tiers for step in range(GLOW_FRAMES[tier]))
+        write_tga(name, atlas_size, atlas_size, lambda x, y: glow_atlas_alpha(x, y, poses))
     write_texture("GlowBody.tga", 128, 128, glow_body_alpha)
     write_texture("Ember.tga", 32, 32, ember_alpha)
     write_texture("Star.tga", 64, 64, star_alpha)

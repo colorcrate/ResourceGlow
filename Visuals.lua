@@ -17,13 +17,13 @@ local styles = {
 local defaultStyle = { file = "Ember.tga", speed = 1.0, rise = 1.0, size = 1.0, wobble = 0.006, fan = math.rad(43) }
 
 local tiers = {
-	[0] = { waveRate = 2.2, glow = 0.39, body = 0.11, interval = 0.63, life = 3.5, moteAlpha = 0.43 },
-	[1] = { waveRate = 3.5, glow = 0.55, body = 0.24, interval = 0.40, life = 3.0, moteAlpha = 0.64 },
-	[2] = { waveRate = 5.5, glow = 0.68, body = 0.46, interval = 0.23, life = 2.3, moteAlpha = 0.80 },
-	[3] = { waveRate = 8.0, glow = 0.83, body = 0.92, interval = 0.105, life = 1.72, moteAlpha = 1.00 },
+	[0] = { waveRate = 2.75, waveFrames = 80, waveOffset = 0, glow = 0.39, body = 0.11, interval = 0.63, life = 3.5, moteAlpha = 0.43 },
+	[1] = { waveRate = 4.4, waveFrames = 80, waveOffset = 80, glow = 0.55, body = 0.24, interval = 0.40, life = 3.0, moteAlpha = 0.64 },
+	[2] = { waveRate = 6.9, waveFrames = 96, waveOffset = 160, glow = 0.68, body = 0.46, interval = 0.23, life = 2.3, moteAlpha = 0.80 },
+	[3] = { waveRate = 10, waveFrames = 256, waveOffset = 0, glow = 0.83, body = 0.92, interval = 0.105, life = 1.72, moteAlpha = 1.00 },
 }
 local minFill = 0.12
-local glowGrid, glowTile, glowFrames = 16, 64, 128 -- Two tier sequences per texture.
+local glowGrid, glowTile = 16, 64 -- The full-power sequence uses the entire second texture.
 local glowBaseCrop = 0.27 -- A flat base starts above the rounded section of the artwork.
 addon.tierLabels = { [0] = "Idle", "33%", "66%", "100%" }
 local previewSecondsPerTier = 2.5
@@ -90,18 +90,18 @@ local function animateField(frame, direction, tier, elapsed, across, along)
 	end
 
 	-- Crossfade successive full-width poses at a steady pace. The crest varies within the artwork.
-	frame.waveTime = (frame.waveTime + elapsed * tier.waveRate * frame.style.speed) % glowFrames
-	local step = math.floor(frame.waveTime)
-	local offset = (frame.currentTier % 2) * glowFrames
-	local cell = offset + step
+	frame.waveTime = (frame.waveTime + elapsed * tier.waveRate * frame.style.speed / tier.waveFrames) % 1
+	local phase = frame.waveTime * tier.waveFrames
+	local step = math.floor(phase)
+	local cell = tier.waveOffset + step
 	if frame.glowCell ~= cell then
 		frame.glowCell = cell
-		local nextCell = offset + (step + 1) % glowFrames
+		local nextCell = tier.waveOffset + (step + 1) % tier.waveFrames
 		setGlowCell(frame, frame.field, cell)
 		setGlowCell(frame, frame.nextField, nextCell)
 		setGlowCell(frame, frame.burstFlash, cell)
 	end
-	local blend = frame.waveTime - step
+	local blend = phase - step
 	frame.field:SetAlpha(tier.glow * (1 - blend))
 	frame.nextField:SetAlpha(tier.glow * blend)
 end
@@ -382,7 +382,7 @@ end
 local function createVisual(parent)
 	local frame = CreateFrame("Frame", nil, parent)
 	frame.randomState = math.random(1, 2147483646)
-	frame.time, frame.waveTime = 0, random(frame) * glowFrames
+	frame.time, frame.waveTime = 0, random(frame)
 	frame.spawnDelay = 0
 	local layers = CreateFrame("Frame", nil, frame)
 	layers:SetAllPoints()
@@ -441,7 +441,7 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	local previousTier = frame.currentTier
 	frame.currentTier = tier
 	if previousTier ~= tier then frame.body:SetAlpha(tiers[tier].body) end
-	local atlas = tier < 2 and "Glow.tga" or "GlowHigh.tga"
+	local atlas = tier < 3 and "Glow.tga" or "GlowHigh.tga"
 	if frame.glowAtlas ~= atlas then
 		frame.glowAtlas, frame.glowCell = atlas, nil
 		for _, texture in ipairs(frame.glowTextures) do texture:SetTexture(media .. atlas) end
