@@ -26,7 +26,7 @@ local minFill = 0.12
 local glowGrid, glowFrames, glowTile = 16, 64, 64 -- Four sequences in Glow.tga.
 local glowBaseCrop = 0.27 -- The pinned glow starts above the rounded base in Glow.tga.
 addon.tierLabels = { [0] = "Idle", "33%", "66%", "100%" }
-local previewSecondsPerTier = 5
+local previewSecondsPerTier = 2.5
 local waveDuration, waveSpacing = 0.48, 0.085
 local burstFlash = { 0.12, 0.18, 0.24 }
 local burstSampleInterval = 0.05

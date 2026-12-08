@@ -4,7 +4,7 @@ ResourceGlow adds a resource-colored glow that grows and brightens as your resou
 
 ## Configure
 
-Open **Esc > Options > AddOns > ResourceGlow**, or type `/rg`. Changes apply immediately. The preview labels its current tier in the top-right corner. Click a tier to keep it on screen, or choose **Cycle** to show each tier for five seconds.
+Open **Esc > Options > AddOns > ResourceGlow**, or type `/rg`. Changes apply immediately. The preview labels its current tier in the top-right corner. Click a tier to keep it on screen, or choose **Cycle** to show each tier for 2.5 seconds.
 
 - Choose **Up**, **Down**, **Left**, or **Right** to direct the glow and sparks.
 - Under **Show glow**, choose combat, an attackable target, either, both, or always. New installs show the glow in combat or whenever you have an attackable target selected.

@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.6
+
+- The live preview advances to the next tier every 2.5 seconds.
+
 ## 0.4.5
 
 - Settings are grouped into Appearance, Position, and Burst breakpoint abilities. New setups pin to the Personal Resource Display by default.
