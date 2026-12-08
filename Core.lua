@@ -23,6 +23,7 @@ local defaults = {
 	direction = "UP",
 	displayMode = "ANY",
 	opacity = 1,
+	pinToPRD = false,
 }
 local anchorPoints = {
 	TOPLEFT = true, TOP = true, TOPRIGHT = true,
@@ -138,6 +139,70 @@ local function isSecret(value)
 	return type(issecretvalue) == "function" and issecretvalue(value)
 end
 
+local function readableNumber(value)
+	return not isSecret(value) and type(value) == "number"
+end
+
+local prdBars = { "HealthBarsContainer", "PowerBar", "AlternatePowerBar", "ClassFrameContainer" }
+local prdTracker = CreateFrame("Frame")
+prdTracker:Hide()
+
+local function isVisible(frame)
+	local shown = frame and frame:IsVisible()
+	return not isSecret(shown) and shown == true
+end
+
+local function getPRDAnchor()
+	local display = PersonalResourceDisplayFrame
+	if not isVisible(display) then return end
+	local left, _, width = display:GetRect()
+	local displayScale, uiScale = display:GetEffectiveScale(), UIParent:GetEffectiveScale()
+	if not readableNumber(left) or not readableNumber(width) or width <= 0
+		or not readableNumber(displayScale) or not readableNumber(uiScale) or uiScale <= 0 then
+		return
+	end
+	local top
+	for _, name in ipairs(prdBars) do
+		local bar = display[name]
+		if name == "ClassFrameContainer" then
+			bar = isVisible(bar) and display.classFrame or nil
+		end
+		if isVisible(bar) then
+			local barTop, barScale = bar:GetTop(), bar:GetEffectiveScale()
+			if readableNumber(barTop) and readableNumber(barScale) then
+				barTop = barTop * barScale / uiScale
+				top = math.max(top or barTop, barTop)
+			end
+		end
+	end
+	if not top then return end
+	local scale = displayScale / uiScale
+	return (left + width * 0.5) * scale, top - 4, width * scale + 12
+end
+
+local function updatePRDPosition(addon)
+	local x, y, width = getPRDAnchor()
+	local hadPRD = addon.prdWidth ~= nil
+	if x ~= addon.prdX or y ~= addon.prdY or width ~= addon.prdWidth then
+		addon.prdX, addon.prdY, addon.prdWidth = x, y, width
+		if width then
+			addon.glow:ClearAllPoints()
+			addon.glow:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", x, y)
+			addon.glow:SetSize(width, addon.db.height)
+		end
+		addon:ResizePreview()
+	end
+	return hadPRD ~= (width ~= nil)
+end
+
+local prdElapsed = 0
+prdTracker:SetScript("OnUpdate", function(_, elapsed)
+	prdElapsed = prdElapsed + elapsed
+	if prdElapsed < 0.05 then return end
+	prdElapsed = 0
+	if updatePRDPosition(addon) then addon:UpdateState() end
+end)
+
 function addon:GetPlayerPowerType()
 	local powerType = UnitPowerType("player")
 	if not isSecret(powerType) then return powerType end
@@ -147,28 +212,34 @@ function addon:GetGlowColor(powerType)
 	return self.db.color or powerColors[powerType] or powerColors[0]
 end
 
-local function hasFullEnergy()
-	local energy = UnitPower("player", addon.energyPower)
-	local maximum = UnitPowerMax("player", addon.energyPower)
-	return not isSecret(energy) and not isSecret(maximum)
-		and type(energy) == "number" and type(maximum) == "number"
-		and maximum > 0 and energy >= maximum
+local function getPowerFraction(powerType)
+	local power = UnitPower("player", powerType)
+	local maximum = UnitPowerMax("player", powerType)
+	if not readableNumber(power) or not readableNumber(maximum) or maximum <= 0 then
+		return
+	end
+	return math.max(0, math.min(1, power / maximum))
 end
 
-function addon:GetIntensity(powerType)
+local powerThresholds = { 0.33, 0.66, 1 }
+
+function addon:GetBreakpoint(powerType)
 	local spells = self.db.spellsByPower[powerType]
 	if not spells then return 0 end
-	if powerType == self.energyPower and spells[3] == "" and hasFullEnergy() then
-		return 1
+	local fraction
+	if spells[1] == "" or spells[2] == "" or spells[3] == "" then
+		fraction = getPowerFraction(powerType)
 	end
 	for index = 3, 1, -1 do
 		local identifier = spells[index]
-		if identifier ~= "" then
+		if identifier == "" then
+			if fraction and fraction >= powerThresholds[index] then return index, fraction end
+		else
 			local ok, usable = pcall(C_Spell.IsSpellUsable, tonumber(identifier) or identifier)
-			if ok and not isSecret(usable) and usable then return index / 3 end
+			if ok and not isSecret(usable) and usable then return index, fraction, true end
 		end
 	end
-	return 0
+	return 0, fraction
 end
 
 function addon:ShouldShow()
@@ -187,19 +258,21 @@ function addon:UpdateState()
 		return
 	end
 	local shown = self:ShouldShow()
-	local visible = shown or self.isEditable == true
+	local prdReady = not self.db.pinToPRD or self.prdWidth ~= nil
+	local visible = prdReady and (shown or self.isEditable == true)
 	local previewVisible = self.preview and self.preview:IsVisible()
 	self.glow:SetShown(visible)
 	if not visible and not previewVisible then return end
 	local powerType = self:GetPlayerPowerType()
 	local color = self:GetGlowColor(powerType)
 	if visible then
-		self:SetGlowState(self.glow, self.db.direction, powerType, color, self:GetIntensity(powerType), self.db.opacity)
+		local tier, fill, spellReady = self:GetBreakpoint(powerType)
+		self:SetGlowState(self.glow, self.db.direction, powerType, color, tier, self.db.opacity, fill, spellReady)
 	end
 	if previewVisible then
-		local previewIntensity = (self.preview.tier or 0) / 3
-		self:SetGlowState(self.preview, self.db.direction, powerType, color, previewIntensity, self.db.opacity)
+		self:SetGlowState(self.preview, self.db.direction, powerType, color, self.preview.tier or 0, self.db.opacity)
 		local status = shown and "Glow is visible in the world" or "Hidden in the world by display rule"
+		if not prdReady then status = "Waiting for Personal Resource Display" end
 		if self.db.opacity == 0 then status = "Hidden at 0% opacity" end
 		self.previewStatus:SetText(status)
 	end
@@ -207,9 +280,17 @@ end
 
 function addon:ApplyPosition()
 	local db = self.db
-	self.glow:ClearAllPoints()
-	self.glow:SetPoint(db.point, UIParent, db.relativePoint, db.x, db.y)
-	self.glow:SetSize(db.width, db.height)
+	prdTracker:SetShown(db.pinToPRD)
+	self.glow:SetClampedToScreen(not db.pinToPRD)
+	if db.pinToPRD then
+		self.glow:SetHeight(db.height)
+		updatePRDPosition(self)
+	else
+		self.prdX, self.prdY, self.prdWidth = nil, nil, nil
+		self.glow:ClearAllPoints()
+		self.glow:SetPoint(db.point, UIParent, db.relativePoint, db.x, db.y)
+		self.glow:SetSize(db.width, db.height)
+	end
 	self:ResizePreview()
 end
 
@@ -226,6 +307,7 @@ function addon:SavePosition()
 end
 
 function addon:SetEditable(editable)
+	editable = editable and not self.db.pinToPRD
 	self.glow:StopMovingOrSizing()
 	self.glow:SetFrameStrata(editable and "HIGH" or "BACKGROUND")
 	self.glow:SetMovable(editable)
@@ -243,7 +325,7 @@ events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("PLAYER_TARGET_CHANGED")
 events:RegisterEvent("UNIT_FACTION")
 events:RegisterEvent("UNIT_DISPLAYPOWER")
-events:RegisterEvent("UNIT_POWER_UPDATE")
+events:RegisterUnitEvent("UNIT_POWER_FREQUENT", "player")
 events:RegisterEvent("UNIT_MAXPOWER")
 events:RegisterEvent("SPELL_UPDATE_USABLE")
 events:RegisterEvent("SPELLS_CHANGED")
@@ -262,7 +344,7 @@ events:SetScript("OnEvent", function(_, event, unit)
 		print("|cff67c9ffResourceGlow|r loaded. Type |cffffd100/rg|r to configure.")
 		return
 	end
-	if event == "UNIT_DISPLAYPOWER" or event == "UNIT_POWER_UPDATE" or event == "UNIT_MAXPOWER" then
+	if event == "UNIT_DISPLAYPOWER" or event == "UNIT_MAXPOWER" then
 		if unit ~= "player" then return end
 	elseif event == "UNIT_FACTION" and unit ~= "player" and unit ~= "target" then
 		return

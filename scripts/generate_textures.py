@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate the addon's original glow, ember, and lightning textures."""
+"""Regenerate the addon's original glow and particle textures."""
 
 from __future__ import annotations
 
@@ -10,7 +10,13 @@ from pathlib import Path
 
 MEDIA = Path(__file__).resolve().parents[1] / "Media"
 Point = tuple[float, float]
-GLOW_GRID, GLOW_WIDTH, GLOW_HEIGHT = 4, 128, 256
+GLOW_GRID, GLOW_SIZE, GLOW_FRAME_COUNT = 8, 128, 16
+GLOW_MOTION = (
+    (0.024, 0.10, 0.00),
+    (0.054, 0.18, 0.00),
+    (0.098, 0.29, 0.01),
+    (0.145, 0.41, 0.035),
+)
 
 BOLT = (
     (0.06, 0.01), (-0.09, 0.13), (0.17, 0.23), (0.08, 0.34), (0.35, 0.45),
@@ -29,37 +35,48 @@ def smoothstep(start: float, end: float, value: float) -> float:
     return t * t * (3.0 - 2.0 * t)
 
 
-def glow_alpha(x: float, y: float, phase: float) -> float:
+def glow_alpha(x: float, y: float, phase: float, tier: int) -> float:
     """A feathered plume with a traveling crest and varying density."""
     feather = max(0.0, 1.0 - x * x)
     plume = 0.74 * feather ** (2.8 - y) + 0.26 * feather**1.5
-    wave = 0.095 * math.sin(phase + x * 5.2) + 0.029 * math.sin(2.0 * phase - x * 8.1)
+    wave_height, contrast, turbulence = GLOW_MOTION[tier]
+    wave = wave_height * (math.sin(phase + x * 5.2) + 0.33 * math.sin(2.0 * phase - x * 8.1))
+    wave += turbulence * math.sin(3.0 * phase + x * 13.0)
     crest = y - wave * smoothstep(0.19, 0.72, y)
     lift = smoothstep(0.0, 0.23, crest) * (1.0 - smoothstep(0.16, 1.0, crest))
-    bands = 0.20 * math.sin(phase + x * 5.4 + y * 3.5) + 0.095 * math.sin(2.0 * phase - x * 8.2 + y * 7.0)
+    bands = contrast * (math.sin(phase + x * 5.4 + y * 3.5) + 0.37 * math.sin(2.0 * phase - x * 8.2 + y * 7.0))
     density = 1.0 + bands * smoothstep(0.15, 0.50, y)
     edge = 1.0 - smoothstep(0.91, 1.0, y)
-    return min(1.0, plume * lift * density * edge)
+    return min(1.0, plume * lift * density * edge * (1.0 + 0.11 * tier))
 
 
 def glow_atlas_alpha(column: int, row: int) -> float:
-    tile_row, y = divmod(row, GLOW_HEIGHT)
-    tile_column, x = divmod(column, GLOW_WIDTH)
+    tile_row, y = divmod(row, GLOW_SIZE)
+    tile_column, x = divmod(column, GLOW_SIZE)
     # TGA rows start at the bottom. Animation frames start at the top left.
     frame = (GLOW_GRID - tile_row - 1) * GLOW_GRID + tile_column
-    phase = math.tau * frame / GLOW_GRID**2
-    return glow_alpha(2.0 * x / (GLOW_WIDTH - 1) - 1.0, y / (GLOW_HEIGHT - 1), phase)
+    tier, step = divmod(frame, GLOW_FRAME_COUNT)
+    phase = math.tau * step / GLOW_FRAME_COUNT
+    return glow_alpha(2.0 * x / (GLOW_SIZE - 1) - 1.0, y / (GLOW_SIZE - 1), phase, tier)
 
 
 def ember_alpha(x: float, y: float) -> float:
-    """A soft point of light with a halo that trails below the core."""
-    core_distance = math.hypot(x * 1.08, (2.0 * y - 1.15) * 1.20)
-    halo_distance = math.hypot(x, 2.0 * y - 1.0)
-    core = 0.78 * math.exp(-38.0 * core_distance**2)
-    halo = 0.22 * math.exp(-7.0 * halo_distance**2)
-    edge = (1.0 - smoothstep(0.62, 1.0, abs(x))) * smoothstep(0.0, 0.15, y)
-    edge *= 1.0 - smoothstep(0.85, 1.0, y)
-    return (core + halo) * edge
+    """A bright, compact bubble with a short falloff."""
+    radius = math.hypot(x, 2.0 * y - 1.0)
+    core = 0.91 * (1.0 - smoothstep(0.07, 0.34, radius))
+    halo = 0.09 * math.exp(-13.0 * radius**2)
+    return (core + halo) * (1.0 - smoothstep(0.70, 1.0, radius))
+
+
+def star_alpha(x: float, y: float) -> float:
+    """A four-point glint with short side arms and a soft blue-tintable halo."""
+    y = 2.0 * y - 1.0
+    radius = math.hypot(x, y)
+    horizontal = (1.0 - smoothstep(0.0, 0.59, abs(x))) ** 1.6 * math.exp(-100.0 * y**2)
+    vertical = (1.0 - smoothstep(0.0, 0.87, abs(y))) ** 1.45 * math.exp(-106.0 * x**2)
+    core = 0.42 * math.exp(-33.0 * radius**2)
+    halo = 0.16 * math.exp(-6.0 * radius**2)
+    return min(1.0, max(horizontal, vertical) * 0.70 + core + halo) * (1.0 - smoothstep(0.68, 1.0, radius))
 
 
 def distance_to_path(x: float, y: float, points: tuple[Point, ...]) -> float:
@@ -101,6 +118,7 @@ def write_texture(name: str, width: int, height: int, alpha: Callable[[float, fl
 
 if __name__ == "__main__":
     MEDIA.mkdir(exist_ok=True)
-    write_tga("Glow.tga", GLOW_GRID * GLOW_WIDTH, GLOW_GRID * GLOW_HEIGHT, glow_atlas_alpha)
+    write_tga("Glow.tga", GLOW_GRID * GLOW_SIZE, GLOW_GRID * GLOW_SIZE, glow_atlas_alpha)
     write_texture("Ember.tga", 32, 32, ember_alpha)
+    write_texture("Star.tga", 64, 64, star_alpha)
     write_texture("Lightning.tga", 128, 256, lightning_alpha)

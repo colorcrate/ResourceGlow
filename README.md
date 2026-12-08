@@ -1,26 +1,26 @@
 # ResourceGlow
 
-ResourceGlow adds a living, resource-colored glow to the screen. Its brightness rises as up to three chosen abilities become castable. It reads the player’s current power type, so a druid’s glow changes with their form.
+ResourceGlow adds a resource-colored glow that grows and brightens as your resource fills or chosen abilities become usable. The glow follows your active power type, including when a druid changes form.
 
 ## Configure
 
-Open **Esc > Options > AddOns > ResourceGlow**, or type `/rg`. Changes apply immediately. The live preview shows each brightness tier for five seconds and labels it in the top-right corner.
+Open **Esc > Options > AddOns > ResourceGlow**, or type `/rg`. Changes apply immediately. The preview labels its current tier in the top-right corner. Click a tier to keep it on screen, or choose **Cycle** to show each tier for five seconds.
 
-- Set up to three spell names or IDs on each of the **Energy**, **Mana**, and **Rage** tabs. The glow uses the tab for your current power type.
+- Set up to three spell names or IDs on each of the **Energy**, **Mana**, and **Rage** tabs. Empty slots activate at their displayed resource percentages.
 - Choose **Up**, **Down**, **Left**, or **Right** to direct the glow and sparks.
 - Under **Show glow**, choose combat, an attackable target, either, both, or always. New installs show the glow in combat or whenever you have an attackable target selected.
 - Set **Opacity** from 0% to 100%. Choose a custom glow color or select **Use resource color** to restore the automatic colors.
 - Set the width and height, or click **Move / Resize** to drag the glow or its lower-right handle. Click **Done** to lock it in place.
+- **Pin to top of Personal Resource Display** lets the glow follow the top visible PRD bar, including when a form change adds or removes bars. The glow is slightly wider than the PRD and appears when the PRD is visible.
 - Open **Profiles** under ResourceGlow to save a named snapshot or load an existing one. Profiles are shared across characters on your account. Load a snapshot, try changes, and choose **Update profile** when you want to save over it.
 
-The glow stays visible when no configured ability is ready. The highest usable breakpoint sets the brightness boost. Rising to a higher tier produces a flash and a spray of embers, with larger bursts at higher tiers.
-Leave the **Energy** tab's **100%** slot empty to get the full boost when your energy bar fills. The full Energy boost starts with a brief lightning burst in the selected direction.
+The highest active breakpoint sets the tier. The glow grows with the resource bar when a slot is empty, with a short glow at low resource. A ready spell can raise it to the height of its tier. Higher tiers ripple faster, emit more particles, and start with larger bursts.
 
-The glow ripples softly at the edges, with brighter and dimmer patches drifting through it. Embers follow the selected direction. Mana drifts steadily, energy flickers quickly, and rage surges with heavier embers. Other power types use their resource color at idle brightness.
+Energy releases bright bubbles and adds a brief lightning strike at the top tier. Mana releases swaying, twinkling stars. Rage releases quick, flickering lightning. Particles rise from the source edge in the selected direction. Other power types use their resource color at idle brightness.
 
 ## Compatibility
 
-Built against the WoW Forever `1.60.1.71309` UI/API source, with interface version `16001` and modern `C_Spell` APIs. The interface number and API may change with client updates. Ability castability can be restricted by the client in some situations; when its result is secret or unavailable, ResourceGlow safely treats it as not ready.
+Built against the WoW Forever `1.60.1.71309` UI/API source, with interface version `16001` and modern `C_Spell` APIs. The interface number and API may change with client updates. Automatic tiers use resource percentages when WoW makes them readable. Spell slots use the spell readiness that WoW exposes.
 
 ## Install
 

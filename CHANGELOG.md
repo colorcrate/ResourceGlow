@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.4.0
+
+- Each brightness tier has its own glow height, ripple speed, and particle activity. Full brightness is taller and more opaque.
+- Empty breakpoints use the matching percentage of Energy, Mana, or Rage, and the glow grows with the resource.
+- Energy has bright bubbles, Mana has swaying stars, and Rage has quick lightning. Particles start at the glow's source edge at uneven intervals.
+- The preview can cycle automatically or stay at any chosen tier.
+- Added a pin that follows the top visible bar of the Personal Resource Display as its layout changes.
+
 ## 0.3.0
 
 - Added an opacity slider and a custom glow color, both saved with profiles.

@@ -145,6 +145,43 @@ local function createColorPicker(panel)
 	return refresh
 end
 
+local function createPreviewButtons(holder)
+	local choices = { "Cycle", addon.tierLabels[0], addon.tierLabels[1], addon.tierLabels[2], addon.tierLabels[3] }
+	local buttons = {}
+	local function selectButton(index)
+		for buttonIndex, control in ipairs(buttons) do
+			if buttonIndex == index then control:LockHighlight() else control:UnlockHighlight() end
+		end
+	end
+	for index, text in ipairs(choices) do
+		local choice = index
+		local control = button(holder, text, 36, 0, -7, function()
+			selectButton(choice)
+			if choice == 1 then addon:SetPreviewMode(nil) else addon:SetPreviewMode(choice - 2) end
+		end)
+		control:SetNormalFontObject(GameFontNormalSmall)
+		control:SetHighlightFontObject(GameFontHighlightSmall)
+		control:ClearAllPoints()
+		if index == 1 then
+			control:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 0, -7)
+		else
+			control:SetPoint("LEFT", buttons[index - 1], "RIGHT", 3, 0)
+		end
+		buttons[index] = control
+	end
+	local function resize()
+		local width = holder:GetWidth()
+		if width <= 12 then return end
+		local tierWidth = math.floor((width - 12) / 5.25)
+		buttons[1]:SetWidth(width - 12 - tierWidth * 4)
+		for index = 2, #buttons do buttons[index]:SetWidth(tierWidth) end
+		addon:ResizePreview()
+	end
+	selectButton(1)
+	holder:SetScript("OnSizeChanged", resize)
+	return resize
+end
+
 local function createAppearance(panel)
 	label(panel, "ResourceGlow", 16, -16, "GameFontNormalLarge")
 	label(panel, "Glow direction", 16, -62)
@@ -158,7 +195,21 @@ local function createAppearance(panel)
 	local refreshOpacity = createOpacitySlider(panel)
 	local refreshColor = createColorPicker(panel)
 
-	local move = button(panel, "Move / Resize", 126, 16, -250, function()
+	local pin = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+	pin:SetPoint("TOPLEFT", 14, -239)
+	pin:SetHitRectInsets(0, -250, 0, 0)
+	local pinText = pin:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	pinText:SetPoint("LEFT", pin, "RIGHT", 3, 0)
+	pinText:SetText("Pin to top of Personal Resource Display")
+	pin:SetScript("OnClick", function(self)
+		if addon.isEditable then addon:SetEditable(false) end
+		addon.db.pinToPRD = self:GetChecked() == true
+		addon:ApplyPosition()
+		addon:RefreshOptions()
+		addon:UpdateState()
+	end)
+
+	local move = button(panel, "Move / Resize", 126, 16, -274, function()
 		if addon.isEditable then
 			addon:SetEditable(false)
 			addon:RefreshOptions()
@@ -167,12 +218,12 @@ local function createAppearance(panel)
 		securecallfunction(SettingsPanel.Close, SettingsPanel, true)
 		if not SettingsPanel:IsShown() then addon:SetEditable(true) end
 	end)
-	button(panel, "Reset position", 126, 150, -250, function()
+	local reset = button(panel, "Reset position", 126, 150, -274, function()
 		addon.db.point, addon.db.relativePoint = "CENTER", "CENTER"
 		addon.db.x, addon.db.y = 0, 0
 		addon:ApplyPosition()
 	end)
-	label(panel, "Drag the glow or its bottom-right handle, then click Done.", 16, -281, "GameFontHighlightSmall")
+	local moveHint = label(panel, "", 16, -305, "GameFontHighlightSmall")
 
 	local previewTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 	previewTitle:SetPoint("TOPRIGHT", -16, -20)
@@ -180,14 +231,15 @@ local function createAppearance(panel)
 	local holder = CreateFrame("Frame", nil, panel)
 	holder:SetPoint("TOPLEFT", 374, -43)
 	holder:SetPoint("TOPRIGHT", -16, -43)
-	holder:SetHeight(220)
+	holder:SetHeight(188)
 	local background = holder:CreateTexture(nil, "BACKGROUND")
 	background:SetAllPoints()
 	background:SetColorTexture(0.035, 0.04, 0.05, 1)
 	addon:CreateGlowPreview(holder)
+	local resizePreview = createPreviewButtons(holder)
 	local status = holder:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	status:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 0, -6)
-	status:SetPoint("TOPRIGHT", holder, "BOTTOMRIGHT", 0, -6)
+	status:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 0, -36)
+	status:SetPoint("TOPRIGHT", holder, "BOTTOMRIGHT", 0, -36)
 	addon.previewStatus = status
 
 	return function()
@@ -197,15 +249,22 @@ local function createAppearance(panel)
 		height:SetText(tostring(addon.db.height))
 		refreshOpacity()
 		refreshColor()
+		local pinned = addon.db.pinToPRD
+		pin:SetChecked(pinned)
+		if pinned then width:Disable() else width:Enable() end
+		move:SetEnabled(not pinned)
+		reset:SetEnabled(not pinned)
 		move:SetText(addon.isEditable and "Finish moving" or "Move / Resize")
-		addon:ResizePreview()
+		moveHint:SetText(pinned and "Width follows the Personal Resource Display."
+			or "Drag the glow or its bottom-right handle, then click Done.")
+		resizePreview()
 	end
 end
 
 local function createBreakpoints(panel)
-	label(panel, "Breakpoint abilities", 16, -316, "GameFontNormalLarge")
+	label(panel, "Breakpoint abilities", 16, -335, "GameFontNormalLarge")
 	local tabs = CreateFrame("Frame", nil, panel)
-	tabs:SetPoint("TOPLEFT", 16, -336)
+	tabs:SetPoint("TOPLEFT", 16, -355)
 	tabs:SetSize(330, 180)
 	tabs.minTabWidth = 82
 	local pages, fields = {}, {}
@@ -246,9 +305,7 @@ local function createBreakpoints(panel)
 			end)
 			fields[id][slot] = spell
 		end
-		if id == addon.energyPower then
-			label(page, "Leave 100% empty to use full energy.", 0, -123, "GameFontHighlightSmall")
-		end
+		label(page, "Leave slots empty to use their resource percentages.", 0, -123, "GameFontHighlightSmall")
 	end
 	PanelTemplates_SetNumTabs(tabs, #pages)
 	selectTab(1)
