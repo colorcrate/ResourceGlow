@@ -17,6 +17,17 @@ local function button(parent, text, width, x, y, onClick)
 	return control
 end
 
+local function checkbox(parent, text, x, y, textWidth, onClick)
+	local control = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+	control:SetPoint("TOPLEFT", x, y)
+	control:SetHitRectInsets(0, -textWidth, 0, 0)
+	local title = control:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	title:SetPoint("LEFT", control, "RIGHT", 3, 0)
+	title:SetText(text)
+	control:SetScript("OnClick", onClick)
+	return control
+end
+
 local function input(parent, width, x, y)
 	local control = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
 	control:SetSize(width, 24)
@@ -183,7 +194,7 @@ local function createPreviewButtons(holder)
 end
 
 local function createAppearance(panel)
-	label(panel, "ResourceGlow", 16, -16, "GameFontNormalLarge")
+	label(panel, "Appearance", 16, -16, "GameFontNormalLarge")
 	label(panel, "Glow direction", 16, -62)
 	local direction = settingDropdown(panel, "direction", addon.directions, 124, 118, -56, "Select direction")
 	label(panel, "Show glow", 16, -98)
@@ -194,36 +205,6 @@ local function createAppearance(panel)
 	local height = sizeInput(panel, "height", 204, -132)
 	local refreshOpacity = createOpacitySlider(panel)
 	local refreshColor = createColorPicker(panel)
-
-	local pin = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-	pin:SetPoint("TOPLEFT", 14, -239)
-	pin:SetHitRectInsets(0, -250, 0, 0)
-	local pinText = pin:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-	pinText:SetPoint("LEFT", pin, "RIGHT", 3, 0)
-	pinText:SetText("Pin to top of Personal Resource Display")
-	pin:SetScript("OnClick", function(self)
-		if addon.isEditable then addon:SetEditable(false) end
-		addon.db.pinToPRD = self:GetChecked() == true
-		addon:ApplyPosition()
-		addon:RefreshOptions()
-		addon:UpdateState()
-	end)
-
-	local move = button(panel, "Move / Resize", 126, 16, -274, function()
-		if addon.isEditable then
-			addon:SetEditable(false)
-			addon:RefreshOptions()
-			return
-		end
-		securecallfunction(SettingsPanel.Close, SettingsPanel, true)
-		if not SettingsPanel:IsShown() then addon:SetEditable(true) end
-	end)
-	local reset = button(panel, "Reset position", 126, 150, -274, function()
-		addon.db.point, addon.db.relativePoint = "CENTER", "CENTER"
-		addon.db.x, addon.db.y = 0, 0
-		addon:ApplyPosition()
-	end)
-	local moveHint = label(panel, "", 16, -305, "GameFontHighlightSmall")
 
 	local previewTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 	previewTitle:SetPoint("TOPRIGHT", -16, -20)
@@ -249,23 +230,58 @@ local function createAppearance(panel)
 		height:SetText(tostring(addon.db.height))
 		refreshOpacity()
 		refreshColor()
+		if addon.db.pinToPRD then width:Disable() else width:Enable() end
+		resizePreview()
+	end
+end
+
+local function createPosition(panel)
+	label(panel, "Position", 16, -268, "GameFontNormalLarge")
+	local pin = checkbox(panel, "Pin to top of Personal Resource Display", 14, -288, 250, function(self)
+		if addon.isEditable then addon:SetEditable(false) end
+		addon.db.pinToPRD = self:GetChecked() == true
+		addon:ApplyPosition()
+		addon:RefreshOptions()
+		addon:UpdateState()
+	end)
+	local move = button(panel, "Move / Resize", 126, 16, -322, function()
+		if addon.isEditable then
+			addon:SetEditable(false)
+			addon:RefreshOptions()
+			return
+		end
+		securecallfunction(SettingsPanel.Close, SettingsPanel, true)
+		if not SettingsPanel:IsShown() then addon:SetEditable(true) end
+	end)
+	local reset = button(panel, "Reset position", 126, 150, -322, function()
+		addon.db.point, addon.db.relativePoint = "CENTER", "CENTER"
+		addon.db.x, addon.db.y = 0, 0
+		addon:ApplyPosition()
+	end)
+	local moveHint = label(panel, "", 16, -352, "GameFontHighlightSmall")
+	return function()
 		local pinned = addon.db.pinToPRD
 		pin:SetChecked(pinned)
-		if pinned then width:Disable() else width:Enable() end
 		move:SetEnabled(not pinned)
 		reset:SetEnabled(not pinned)
 		move:SetText(addon.isEditable and "Finish moving" or "Move / Resize")
 		moveHint:SetText(pinned and "Width follows the Personal Resource Display."
 			or "Drag the glow or its bottom-right handle, then click Done.")
-		resizePreview()
 	end
 end
 
 local function createBreakpoints(panel)
-	label(panel, "Breakpoint abilities", 16, -335, "GameFontNormalLarge")
+	label(panel, "Burst breakpoint abilities", 16, -379, "GameFontNormalLarge")
+	local enable = checkbox(panel, "Enable bursts", 14, -397, 100, function(self)
+		addon.db.burstsEnabled = self:GetChecked() == true
+		addon:RefreshOptions()
+		addon:UpdateState()
+	end)
+	label(panel, "Enter spell names or IDs. Bursts fire when you reach the spell's resource cost.", 16, -430, "GameFontHighlightSmall")
+	label(panel, "Empty slots use 33%, 66%, and 100%.", 16, -446, "GameFontHighlightSmall")
 	local tabs = CreateFrame("Frame", nil, panel)
-	tabs:SetPoint("TOPLEFT", 16, -355)
-	tabs:SetSize(330, 180)
+	tabs:SetPoint("TOPLEFT", 16, -467)
+	tabs:SetSize(330, 128)
 	tabs.minTabWidth = 82
 	local pages, fields = {}, {}
 	local function selectTab(index)
@@ -289,14 +305,13 @@ local function createBreakpoints(panel)
 		tab:SetScript("OnClick", function(self) selectTab(self:GetID()) end)
 		local page = CreateFrame("Frame", nil, tabs)
 		page:SetPoint("TOPLEFT", 0, -36)
-		page:SetSize(330, 142)
+		page:SetSize(330, 92)
 		pages[index] = page
 		fields[id] = {}
-		label(page, "Enter spell names or IDs. The highest usable slot sets the brightness boost.", 0, 0, "GameFontHighlightSmall")
-		for slot, percent in ipairs({ "33%", "66%", "100%" }) do
-			local y = -25 - (slot - 1) * 32
+		for slot = 1, 3 do
+			local y = -(slot - 1) * 32
 			local spell = input(page, 246, 72, y)
-			label(page, percent, 0, y - 6)
+			label(page, "Burst " .. slot, 0, y - 6)
 			local slotIndex = slot
 			spell:SetScript("OnTextChanged", function(self, userInput)
 				if not userInput then return end
@@ -305,15 +320,16 @@ local function createBreakpoints(panel)
 			end)
 			fields[id][slot] = spell
 		end
-		label(page, "Leave slots empty to use their resource percentages.", 0, -123, "GameFontHighlightSmall")
 	end
 	PanelTemplates_SetNumTabs(tabs, #pages)
 	selectTab(1)
 
 	return function()
+		enable:SetChecked(addon.db.burstsEnabled)
 		for id, spells in pairs(fields) do
 			for index, spell in ipairs(spells) do
 				spell:SetText(addon.db.spellsByPower[id][index])
+				if addon.db.burstsEnabled then spell:Enable() else spell:Disable() end
 			end
 		end
 	end
@@ -379,9 +395,11 @@ function addon:CreateOptions()
 	local panel = CreateFrame("Frame", nil, UIParent)
 	panel:Hide()
 	local refreshAppearance = createAppearance(panel)
+	local refreshPosition = createPosition(panel)
 	local refreshBreakpoints = createBreakpoints(panel)
 	function self:RefreshOptions()
 		refreshAppearance()
+		refreshPosition()
 		refreshBreakpoints()
 	end
 	panel:SetScript("OnShow", function()

@@ -17,13 +17,13 @@ local styles = {
 local defaultStyle = { file = "Ember.tga", speed = 1.0, rise = 1.0, size = 1.0, wobble = 0.006, fan = math.rad(43) }
 
 local tiers = {
-	[0] = { height = 0.16, wave = 0.14, glow = 0.39, body = 0.11, interval = 0.63, life = 3.5, moteAlpha = 0.43 },
-	[1] = { height = 0.32, wave = 0.24, glow = 0.55, body = 0.24, interval = 0.40, life = 3.0, moteAlpha = 0.64 },
-	[2] = { height = 0.53, wave = 0.48, glow = 0.68, body = 0.46, interval = 0.23, life = 2.3, moteAlpha = 0.80 },
-	[3] = { height = 1.00, wave = 0.87, glow = 0.83, body = 0.92, interval = 0.105, life = 1.72, moteAlpha = 1.00 },
+	[0] = { wave = 0.14, glow = 0.39, body = 0.11, interval = 0.63, life = 3.5, moteAlpha = 0.43 },
+	[1] = { wave = 0.24, glow = 0.55, body = 0.24, interval = 0.40, life = 3.0, moteAlpha = 0.64 },
+	[2] = { wave = 0.48, glow = 0.68, body = 0.46, interval = 0.23, life = 2.3, moteAlpha = 0.80 },
+	[3] = { wave = 0.87, glow = 0.83, body = 0.92, interval = 0.105, life = 1.72, moteAlpha = 1.00 },
 }
 local minFill = 0.12
-local glowGrid, glowFrames = 8, 16 -- Four sequences of 16 frames in Glow.tga.
+local glowGrid, glowFrames, glowTile = 16, 64, 64 -- Four sequences in Glow.tga.
 local glowBaseCrop = 0.27 -- The pinned glow starts above the rounded base in Glow.tga.
 addon.tierLabels = { [0] = "Idle", "33%", "66%", "100%" }
 local previewSecondsPerTier = 5
@@ -65,11 +65,17 @@ local function setAtlasCell(texture, coords, cell, columns, rows, tileSize, crop
 end
 
 local function setGlowCell(frame, texture, cell)
-	setAtlasCell(texture, frame.direction.coords, cell, glowGrid, glowGrid, 128, frame.baseCrop)
+	setAtlasCell(texture, frame.direction.coords, cell, glowGrid, glowGrid, glowTile, frame.baseCrop)
 end
 
 local function setBoltCell(mote, direction)
 	setAtlasCell(mote.texture, direction.coords, mote.variant or 0, 4, 4, 64, 0)
+end
+
+local function random(frame)
+	-- A private random sequence keeps the displays independent.
+	frame.randomState = (frame.randomState * 16807) % 2147483647
+	return frame.randomState / 2147483647
 end
 
 local function animateField(frame, direction, tier, elapsed, across, along)
@@ -83,7 +89,14 @@ local function animateField(frame, direction, tier, elapsed, across, along)
 		place(frame.gradient, frame, direction, 0, along * (fill - 1) * 0.5 * direction.sign, across, along * fill)
 	end
 
-	frame.waveTime = (frame.waveTime + elapsed * tier.wave * frame.style.speed) % 1
+	frame.waveHold = frame.waveHold - elapsed
+	if frame.waveHold <= 0 then
+		frame.waveHold = 0.40 + random(frame) * 1.2
+		local tempo = 0.62 + random(frame) * 0.84
+		frame.waveTarget = random(frame) < 0.14 and -tempo or tempo
+	end
+	frame.waveTempo = frame.waveTempo + (frame.waveTarget - frame.waveTempo) * (1 - math.exp(-elapsed * 3.5))
+	frame.waveTime = (frame.waveTime + elapsed * tier.wave * frame.style.speed * frame.waveTempo / 5) % 1
 	local phase = frame.waveTime * glowFrames
 	local step = math.floor(phase)
 	local offset = frame.currentTier * glowFrames
@@ -103,12 +116,6 @@ local function animateField(frame, direction, tier, elapsed, across, along)
 	-- The blended body adds pigment on bright backgrounds.
 	frame.body:SetAlpha(tier.body * (1 - blend))
 	frame.nextBody:SetAlpha(tier.body * blend)
-end
-
-local function random(frame)
-	-- A private random sequence keeps the two displays independent.
-	frame.randomState = (frame.randomState * 16807) % 2147483647
-	return frame.randomState / 2147483647
 end
 
 local function spawnMote(frame, tier, style)
@@ -244,6 +251,11 @@ local function styleWaves(waves, coords, r, g, b)
 	end
 end
 
+local function startTierBurst(frame, tier)
+	clearTierBurst(frame)
+	frame.burstTier, frame.burstStart = tier, frame.time
+end
+
 local function drawWaves(waves, tier, elapsed, frame, direction, across, along)
 	for index = 1, tier + 1 do
 		local age = (elapsed - (index - 1) * waveSpacing) / waveDuration
@@ -280,7 +292,7 @@ local function animateTierBurst(frame, direction, across, along)
 end
 
 local function clearNativeBursts(root)
-	root.sampleTime = nil
+	root.sampleTime, root.burstDirty = nil, false
 	for _, track in ipairs(root.active or {}) do
 		track.hasPreviousSample, track.previousBelow = false, nil
 		for _, pulse in ipairs(track.pulses) do
@@ -370,8 +382,9 @@ end
 
 local function createVisual(parent)
 	local frame = CreateFrame("Frame", nil, parent)
-	frame.time, frame.waveTime = 0, 0
 	frame.randomState = math.random(1, 2147483646)
+	frame.time, frame.waveTime = 0, random(frame)
+	frame.waveHold, frame.waveTempo = 0, 1
 	frame.spawnDelay = 0
 	local layers = CreateFrame("Frame", nil, frame)
 	layers:SetAllPoints()
@@ -411,18 +424,16 @@ local function createVisual(parent)
 			self.layers:Show()
 		end
 		self.currentTier, self.fill = nil, nil
+		self.burstFraction, self.burstThresholds = nil, nil
 		self.direction, self.glowCell = nil, nil
 	end)
 	return frame
 end
 
-function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, fraction, spellReady, pinned)
+function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, fraction, pinned)
 	local orientation = directions[direction]
 	local baseCrop = pinned and direction == "UP" and glowBaseCrop or 0
-	local look = tiers[tier]
-	local fill = fraction or look.height
-	if spellReady then fill = math.max(fill, look.height) end
-	frame.targetFill = math.max(minFill, fill)
+	frame.targetFill = math.max(minFill, fraction)
 	if frame.opacity ~= opacity then
 		frame.opacity = opacity
 		frame.layers:SetAlpha(opacity)
@@ -430,12 +441,12 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	end
 	local previousTier = frame.currentTier
 	frame.currentTier = tier
-	if frame.powerType ~= powerType then
-		clearTierBurst(frame)
-	elseif previousTier and tier > previousTier then
-		clearTierBurst(frame)
-		frame.burstTier, frame.burstStart = tier, frame.time
-		frame.spawnDelay = 0
+	if frame == self.preview then
+		if not self.db.burstsEnabled or frame.powerType ~= powerType then
+			clearTierBurst(frame)
+		elseif previousTier and tier > previousTier then
+			startTierBurst(frame, tier)
+		end
 	end
 
 	local style = styles[powerType] or defaultStyle
@@ -467,6 +478,24 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	animate(frame, 0)
 end
 
+function addon:UpdateResourceBursts(powerType, fraction, thresholds)
+	local frame = self.glow
+	if not thresholds or frame.burstPowerType ~= powerType or not fraction then
+		clearTierBurst(frame)
+	elseif frame.burstFraction and frame.burstThresholds then
+		local burst, highest = nil, 0
+		for index = 1, 3 do
+			local threshold = thresholds[index]
+			if threshold and threshold == frame.burstThresholds[index]
+				and threshold >= highest and frame.burstFraction < threshold and fraction >= threshold then
+				burst, highest = index, threshold
+			end
+		end
+		if burst then startTierBurst(frame, burst) end
+	end
+	frame.burstPowerType, frame.burstFraction, frame.burstThresholds = powerType, fraction, thresholds
+end
+
 local function setNativeGlowShown(frame, shown)
 	if frame.nativeGlowActive ~= shown then
 		frame.nativeGlowActive = shown
@@ -493,61 +522,60 @@ local function nativeTrack(root, tier)
 	return track
 end
 
-local function configureNativeGlow(root, baseTier, key, activeTiers)
-	clearNativeBursts(root)
-	root.key = key
-	local stops = { { 0, baseTier } }
-	if baseTier > 0 then
-		stops[#stops + 1] = { addon.powerThresholds[baseTier], baseTier }
-	end
-	for index = 2, #activeTiers do
-		local tier = activeTiers[index]
-		stops[#stops + 1] = { addon.powerThresholds[tier], tier }
-	end
-	local lastTier = activeTiers[#activeTiers]
-	if lastTier < 3 then stops[#stops + 1] = { 1, lastTier } end
-
-	for _, track in pairs(root.tracks) do track.blend:Hide() end
+local function configureNativeGlow(root)
 	root.active = {}
-	for index, tier in ipairs(activeTiers) do
+	for tier = 0, 3 do
 		local track = nativeTrack(root, tier)
 		local curve = C_CurveUtil.CreateCurve()
 		curve:SetType(Enum.LuaCurveType.Linear)
-		for _, stop in ipairs(stops) do
-			curve:AddPoint(stop[1], stop[2] == tier and 1 or 0)
+		for index = 0, 3 do
+			curve:AddPoint(addon.powerThresholds[index], index == tier and 1 or 0)
 		end
 		track.curve, track.tier = curve, tier
-		track.belowCurve, track.burstCurve = nil, nil
-		if index > 1 and Enum.LuaCurveType.Step then
-			local threshold = addon.powerThresholds[tier]
-			local belowCurve = C_CurveUtil.CreateCurve()
-			belowCurve:SetType(Enum.LuaCurveType.Step)
-			belowCurve:AddPoint(0, 1)
-			belowCurve:AddPoint(threshold, 0)
-			local burstCurve = C_CurveUtil.CreateCurve()
-			burstCurve:SetType(Enum.LuaCurveType.Step)
-			burstCurve:AddPoint(0, 0)
-			burstCurve:AddPoint(threshold, 1)
-			local nextTier = activeTiers[index + 1]
-			if nextTier then burstCurve:AddPoint(addon.powerThresholds[nextTier], 0) end
-			track.belowCurve, track.burstCurve = belowCurve, burstCurve
-		end
 		root.active[#root.active + 1] = track
 	end
 end
 
-function addon:SetNativeResourceGlow(restricted, powerType, baseTier)
+local function configureNativeBursts(root, thresholds)
+	local previous = root.thresholds
+	if not thresholds and not previous then return end
+	if thresholds and previous and thresholds[1] == previous[1] and thresholds[2] == previous[2]
+		and thresholds[3] == previous[3] then return end
+	clearNativeBursts(root)
+	root.thresholds = thresholds
+	for tier = 1, 3 do
+		local track = root.tracks[tier]
+		track.belowCurve, track.burstCurve = nil, nil
+		local threshold = thresholds and thresholds[tier]
+		if threshold and Enum.LuaCurveType.Step then
+			local nextThreshold
+			for index = 1, 3 do
+				local cost = thresholds[index]
+				if cost and (cost > threshold or (cost == threshold and index > tier)) then
+					nextThreshold = math.min(nextThreshold or cost, cost)
+				end
+			end
+			if nextThreshold ~= threshold then
+				local belowCurve = C_CurveUtil.CreateCurve()
+				belowCurve:SetType(Enum.LuaCurveType.Step)
+				belowCurve:AddPoint(0, 1)
+				belowCurve:AddPoint(threshold, 0)
+				local burstCurve = C_CurveUtil.CreateCurve()
+				burstCurve:SetType(Enum.LuaCurveType.Step)
+				burstCurve:AddPoint(0, 0)
+				burstCurve:AddPoint(threshold, 1)
+				if nextThreshold then burstCurve:AddPoint(nextThreshold, 0) end
+				track.belowCurve, track.burstCurve = belowCurve, burstCurve
+			end
+		end
+	end
+end
+
+function addon:SetNativeResourceGlow(restricted, powerType, thresholds)
 	local frame = self.glow
 	if not restricted or not C_CurveUtil or not C_CurveUtil.CreateCurve then
 		return setNativeGlowShown(frame, false)
 	end
-	local spells = self.db.spellsByPower[powerType]
-	local key = baseTier
-	for tier = baseTier + 1, 3 do
-		if spells[tier] == "" then key = key + 4 * 2 ^ tier end
-	end
-	if key == baseTier then return setNativeGlowShown(frame, false) end
-
 	local root = frame.nativeGlow
 	if not root then
 		root = CreateFrame("Frame", nil, frame)
@@ -555,28 +583,24 @@ function addon:SetNativeResourceGlow(restricted, powerType, baseTier)
 		root.tracks = {}
 		root:Hide()
 		frame.nativeGlow = root
+		configureNativeGlow(root)
 	end
-	if root.key ~= key then
-		local activeTiers = { baseTier }
-		for tier = baseTier + 1, 3 do
-			if spells[tier] == "" then activeTiers[#activeTiers + 1] = tier end
-		end
-		configureNativeGlow(root, baseTier, key, activeTiers)
-	end
+	configureNativeBursts(root, thresholds)
 	if root.powerType ~= powerType or root.direction ~= frame.direction then
 		clearNativeBursts(root)
 		root.powerType, root.direction = powerType, frame.direction
 	end
 	root:SetAlpha(frame.opacity)
 	for _, track in ipairs(root.active) do
-		self:SetGlowState(track.visual, self.db.direction, powerType, frame.color, track.tier, 1, nil, nil, self.db.pinToPRD)
+		self:SetGlowState(track.visual, self.db.direction, powerType, frame.color, track.tier, 1,
+			self.powerThresholds[track.tier], self.db.pinToPRD)
 		-- Get only the display alpha. Lua never reads it back or uses it to choose a tier.
 		local ok, alpha = pcall(UnitPowerPercent, "player", powerType, false, track.curve)
 		if not ok then return setNativeGlowShown(frame, false) end
 		track.blend:SetAlpha(alpha)
 		track.blend:Show()
 	end
-	root.burstDirty = true
+	root.burstDirty = thresholds ~= nil
 	return setNativeGlowShown(frame, true)
 end
 
@@ -659,7 +683,8 @@ function addon:CreateGlowPreview(holder)
 			local steps = math.floor(frame.tierElapsed / previewSecondsPerTier)
 			frame.tierElapsed = frame.tierElapsed % previewSecondsPerTier
 			frame:SetTier(((frame.tier or 0) + steps) % 4)
-			self:SetGlowState(frame, self.db.direction, frame.powerType, frame.color, frame.tier, frame.opacity)
+			self:SetGlowState(frame, self.db.direction, frame.powerType, frame.color, frame.tier, frame.opacity,
+				self.powerThresholds[frame.tier], self.db.pinToPRD)
 		end
 	end)
 	self.preview = preview

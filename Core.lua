@@ -23,7 +23,8 @@ local defaults = {
 	direction = "UP",
 	displayMode = "ANY",
 	opacity = 1,
-	pinToPRD = false,
+	pinToPRD = true,
+	burstsEnabled = true,
 }
 local anchorPoints = {
 	TOPLEFT = true, TOP = true, TOPRIGHT = true,
@@ -59,7 +60,9 @@ end
 local function normalizeSettings(saved)
 	local settings = { spellsByPower = {} }
 	for key, default in pairs(defaults) do
-		settings[key] = type(saved[key]) == type(default) and saved[key] or default
+		local value = saved[key]
+		if type(value) ~= type(default) then value = default end
+		settings[key] = value
 	end
 	settings.width = addon:ClampSize("width", settings.width)
 	settings.height = addon:ClampSize("height", settings.height)
@@ -215,35 +218,55 @@ end
 local function getPowerFraction(powerType)
 	local power = UnitPower("player", powerType)
 	local maximum = UnitPowerMax("player", powerType)
-	if readableNumber(power) and readableNumber(maximum) and maximum > 0 then
-		return math.max(0, math.min(1, power / maximum))
+	if not readableNumber(maximum) or maximum <= 0 then maximum = nil end
+	if maximum and readableNumber(power) then
+		return math.max(0, math.min(1, power / maximum)), false, maximum
 	end
 	if UnitPowerPercent then
 		local fraction = UnitPowerPercent("player", powerType)
-		if readableNumber(fraction) then return math.max(0, math.min(1, fraction)) end
-		if isSecret(fraction) then return nil, true end
+		if readableNumber(fraction) then return math.max(0, math.min(1, fraction)), false, maximum end
+		if isSecret(fraction) then return nil, true, maximum end
 	end
 end
 
 addon.powerThresholds = { [0] = 0, 0.33, 0.66, 1 }
 
-function addon:GetBreakpoint(powerType)
-	local spells = self.db.spellsByPower[powerType]
-	if not spells then return 0 end
-	local fraction, restricted
-	if spells[1] == "" or spells[2] == "" or spells[3] == "" then
-		fraction, restricted = getPowerFraction(powerType)
-	end
-	for index = 3, 1, -1 do
-		local identifier = spells[index]
-		if identifier == "" then
-			if fraction and fraction >= self.powerThresholds[index] then return index, fraction end
-		else
-			local ok, usable = pcall(C_Spell.IsSpellUsable, tonumber(identifier) or identifier)
-			if ok and not isSecret(usable) and usable then return index, fraction, true, restricted end
+local function spellCost(identifier, powerType)
+	if not C_Spell or not C_Spell.GetSpellPowerCost then return end
+	local ok, costs = pcall(C_Spell.GetSpellPowerCost, tonumber(identifier) or identifier)
+	if not ok or isSecret(costs) or type(costs) ~= "table" or (canaccesstable and not canaccesstable(costs)) then return end
+	local baseCost
+	for _, entry in ipairs(costs) do
+		if not isSecret(entry) and type(entry) == "table" and (not canaccesstable or canaccesstable(entry))
+			and readableNumber(entry.type) and entry.type == powerType then
+			local aura, cost = entry.requiredAuraID, entry.minCost
+			if not isSecret(cost) and cost == nil then cost = entry.cost end
+			if readableNumber(cost) and not isSecret(aura) then
+				if not aura or aura == 0 then
+					baseCost = cost
+				elseif not isSecret(entry.hasRequiredAura) and entry.hasRequiredAura then
+					return cost
+				end
+			end
 		end
 	end
-	return 0, fraction, false, restricted
+	return baseCost
+end
+
+local function burstThresholds(addon, powerType, maximum)
+	local spells = addon.db.spellsByPower[powerType]
+	if not addon.db.burstsEnabled or not spells then return end
+	local thresholds = {}
+	for index = 1, 3 do
+		local identifier = spells[index]
+		if identifier == "" then
+			thresholds[index] = addon.powerThresholds[index]
+		elseif maximum then
+			local cost = spellCost(identifier, powerType)
+			if cost and cost > 0 and cost <= maximum then thresholds[index] = cost / maximum end
+		end
+	end
+	return thresholds
 end
 
 function addon:ShouldShow()
@@ -270,12 +293,19 @@ function addon:UpdateState()
 	local powerType = self:GetPlayerPowerType()
 	local color = self:GetGlowColor(powerType)
 	if visible then
-		local tier, fill, spellReady, restricted = self:GetBreakpoint(powerType)
-		self:SetGlowState(self.glow, self.db.direction, powerType, color, tier, self.db.opacity, fill, spellReady, self.db.pinToPRD)
-		self:SetNativeResourceGlow(restricted, powerType, tier)
+		local fraction, restricted, maximum = getPowerFraction(powerType)
+		local thresholds = burstThresholds(self, powerType, maximum)
+		local tier = 0
+		for index = 1, 3 do
+			if fraction and fraction >= self.powerThresholds[index] then tier = index end
+		end
+		self:SetGlowState(self.glow, self.db.direction, powerType, color, tier, self.db.opacity, fraction or 0, self.db.pinToPRD)
+		self:UpdateResourceBursts(powerType, fraction, thresholds)
+		self:SetNativeResourceGlow(restricted, powerType, thresholds)
 	end
 	if previewVisible then
-		self:SetGlowState(self.preview, self.db.direction, powerType, color, self.preview.tier or 0, self.db.opacity, nil, nil, self.db.pinToPRD)
+		local tier = self.preview.tier or 0
+		self:SetGlowState(self.preview, self.db.direction, powerType, color, tier, self.db.opacity, self.powerThresholds[tier], self.db.pinToPRD)
 		local status = shown and "Glow is visible in the world" or "Hidden in the world by display rule"
 		if not prdReady then status = "Waiting for Personal Resource Display" end
 		if self.db.opacity == 0 then status = "Hidden at 0% opacity" end
@@ -332,9 +362,10 @@ events:RegisterEvent("UNIT_FACTION")
 events:RegisterEvent("UNIT_DISPLAYPOWER")
 events:RegisterUnitEvent("UNIT_POWER_FREQUENT", "player")
 events:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
+events:RegisterUnitEvent("UNIT_AURA", "player")
 events:RegisterEvent("UNIT_MAXPOWER")
 events:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
-events:RegisterEvent("SPELL_UPDATE_USABLE")
+events:RegisterEvent("SPELL_DATA_LOAD_RESULT")
 events:RegisterEvent("SPELLS_CHANGED")
 events:SetScript("OnEvent", function(_, event, unit)
 	if event == "PLAYER_LOGIN" then

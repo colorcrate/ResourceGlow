@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.4.5
+
+- Settings are grouped into Appearance, Position, and Burst breakpoint abilities. New setups pin to the Personal Resource Display by default.
+- The glow follows resource percentage. Each burst slot can fire at its ability's power cost, and bursts can be turned off entirely.
+- The gradient uses more varied shapes and changes pace as it animates.
+
 ## 0.4.4
 
 - All three tiers send out full-size, brighter waves. The 33%, 66%, and 100% bursts have one, two, and three arcs respectively, each followed by one faint echo.

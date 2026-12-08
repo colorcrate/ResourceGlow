@@ -10,7 +10,7 @@ from pathlib import Path
 
 MEDIA = Path(__file__).resolve().parents[1] / "Media"
 Point = tuple[float, float]
-GLOW_GRID, GLOW_SIZE, GLOW_FRAME_COUNT = 8, 128, 16
+GLOW_GRID, GLOW_SIZE, GLOW_FRAME_COUNT = 16, 64, 64
 GLOW_MOTION = (
     (0.024, 0.10, 0.00),
     (0.054, 0.18, 0.00),
@@ -51,16 +51,20 @@ def glow_alpha(x: float, y: float, phase: float, tier: int) -> float:
     height = max(0.0, (y - base) / (1.0 - base))
     foot = smoothstep(0.0, base, y)
     taper = (0.40 + 0.60 * foot) * (1.0 - 0.59 * smoothstep(0.04, 0.93, height))
-    lean = 0.095 * math.sin(phase - height * 3.5) * smoothstep(0.07, 0.72, height)
+    lean = 0.095 * (0.68 * math.sin(2.0 * phase - height * 3.5)
+                    + 0.32 * math.sin(5.0 * phase + height * 2.5)) * smoothstep(0.07, 0.72, height)
     distance = abs(x - lean) / taper
     plume = max(0.0, 1.0 - distance * distance) ** 1.65
     wave_height, contrast, turbulence = GLOW_MOTION[tier]
-    wave = wave_height * (math.sin(phase + x * 5.2) + 0.33 * math.sin(2.0 * phase - x * 8.1))
-    wave += turbulence * math.sin(3.0 * phase + x * 13.0)
+    ridge = 5.0 * phase + 0.72 * math.sin(2.0 * phase)
+    counter = 8.0 * phase + 0.36 * math.cos(3.0 * phase)
+    swell = 0.78 + 0.19 * math.sin(phase + 0.5) + 0.13 * math.sin(3.0 * phase - 0.9)
+    wave = wave_height * swell * (math.sin(ridge + x * 5.2) + 0.38 * math.sin(counter - x * 8.1))
+    wave += turbulence * math.sin(11.0 * phase + x * 13.0)
     crest = height - wave * smoothstep(0.12, 0.66, height)
     lift = foot * (1.0 - smoothstep(0.11, 0.94, crest))
-    bands = contrast * (math.sin(phase + x * 5.4 + height * 3.5)
-                        + 0.37 * math.sin(2.0 * phase - x * 8.2 + height * 7.0))
+    bands = contrast * swell * (math.sin(ridge + x * 5.4 + height * 3.5)
+                                + 0.37 * math.sin(counter - x * 8.2 + height * 7.0))
     density = 0.84 + bands * smoothstep(0.08, 0.48, height)
     edge = 1.0 - smoothstep(0.59, 0.93, height)
     return min(1.0, plume * lift * density * edge * (1.0 + 0.11 * tier))
