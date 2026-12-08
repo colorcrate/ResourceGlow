@@ -70,6 +70,81 @@ local function sizeInput(panel, axis, x, y)
 	return control
 end
 
+local function createOpacitySlider(panel)
+	label(panel, "Opacity", 16, -179)
+	local slider = CreateFrame("Slider", nil, panel, "UISliderTemplate")
+	slider:SetSize(168, 17)
+	slider:SetPoint("TOPLEFT", 118, -174)
+	slider:SetMinMaxValues(0, 100)
+	slider:SetValueStep(1)
+	slider:SetObeyStepOnDrag(true)
+	local valueText = label(panel, "", 300, -179, "GameFontHighlightSmall")
+	local function showValue(value)
+		valueText:SetText(("%d%%"):format(value))
+	end
+	local function refresh()
+		local value = math.floor(addon.db.opacity * 100 + 0.5)
+		slider:SetValue(value)
+		showValue(value)
+	end
+	refresh()
+	slider:SetScript("OnValueChanged", function(_, value)
+		value = math.floor(value + 0.5)
+		showValue(value)
+		if value ~= math.floor(addon.db.opacity * 100 + 0.5) then
+			addon.db.opacity = value / 100
+			addon:UpdateState()
+		end
+	end)
+	return refresh
+end
+
+local function createColorPicker(panel)
+	label(panel, "Glow color", 16, -217)
+	local picker, reset, swatch
+	local function refresh()
+		local color = addon.db.color
+		reset:SetEnabled(color ~= nil)
+		swatch:SetShown(color ~= nil)
+		if color then
+			local r, g, b = unpack(color)
+			swatch:SetColorTexture(r, g, b, 1)
+		end
+	end
+	local function setColor(color)
+		addon.db.color = color
+		refresh()
+		addon:UpdateState()
+	end
+	picker = button(panel, "Choose color", 104, 118, -211, function()
+		if not ColorPickerFrame then C_AddOns.LoadAddOn("Blizzard_ColorPicker") end
+		local nativePicker = ColorPickerFrame
+		if not nativePicker then
+			print("ResourceGlow could not open the color picker.")
+			return
+		end
+		if nativePicker:IsShown() then nativePicker:Hide() end
+		local settings = addon.db
+		local previous = settings.color
+		local r, g, b = unpack(addon:GetGlowColor(addon:GetPlayerPowerType()))
+		nativePicker:SetupColorPickerAndShow({
+			r = r, g = g, b = b, hasOpacity = false,
+			swatchFunc = function()
+				if addon.db == settings then setColor({ nativePicker:GetColorRGB() }) end
+			end,
+			cancelFunc = function()
+				if addon.db == settings then setColor(previous) end
+			end,
+		})
+	end)
+	swatch = panel:CreateTexture(nil, "ARTWORK")
+	swatch:SetSize(14, 14)
+	swatch:SetPoint("RIGHT", picker, "LEFT", -5, 0)
+	reset = button(panel, "Use resource color", 132, 230, -211, function() setColor(nil) end)
+	refresh()
+	return refresh
+end
+
 local function createAppearance(panel)
 	label(panel, "ResourceGlow", 16, -16, "GameFontNormalLarge")
 	label(panel, "Glow direction", 16, -62)
@@ -80,8 +155,10 @@ local function createAppearance(panel)
 	local width = sizeInput(panel, "width", 70, -132)
 	label(panel, "Height", 146, -138)
 	local height = sizeInput(panel, "height", 204, -132)
+	local refreshOpacity = createOpacitySlider(panel)
+	local refreshColor = createColorPicker(panel)
 
-	local move = button(panel, "Move / Resize", 126, 16, -174, function()
+	local move = button(panel, "Move / Resize", 126, 16, -250, function()
 		if addon.isEditable then
 			addon:SetEditable(false)
 			addon:RefreshOptions()
@@ -90,12 +167,12 @@ local function createAppearance(panel)
 		securecallfunction(SettingsPanel.Close, SettingsPanel, true)
 		if not SettingsPanel:IsShown() then addon:SetEditable(true) end
 	end)
-	button(panel, "Reset position", 126, 150, -174, function()
+	button(panel, "Reset position", 126, 150, -250, function()
 		addon.db.point, addon.db.relativePoint = "CENTER", "CENTER"
 		addon.db.x, addon.db.y = 0, 0
 		addon:ApplyPosition()
 	end)
-	label(panel, "Drag the glow or its bottom-right handle, then click Done.", 16, -205, "GameFontHighlightSmall")
+	label(panel, "Drag the glow or its bottom-right handle, then click Done.", 16, -281, "GameFontHighlightSmall")
 
 	local previewTitle = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 	previewTitle:SetPoint("TOPRIGHT", -16, -20)
@@ -103,7 +180,7 @@ local function createAppearance(panel)
 	local holder = CreateFrame("Frame", nil, panel)
 	holder:SetPoint("TOPLEFT", 374, -43)
 	holder:SetPoint("TOPRIGHT", -16, -43)
-	holder:SetHeight(145)
+	holder:SetHeight(220)
 	local background = holder:CreateTexture(nil, "BACKGROUND")
 	background:SetAllPoints()
 	background:SetColorTexture(0.035, 0.04, 0.05, 1)
@@ -118,15 +195,17 @@ local function createAppearance(panel)
 		display:GenerateMenu()
 		width:SetText(tostring(addon.db.width))
 		height:SetText(tostring(addon.db.height))
+		refreshOpacity()
+		refreshColor()
 		move:SetText(addon.isEditable and "Finish moving" or "Move / Resize")
 		addon:ResizePreview()
 	end
 end
 
 local function createBreakpoints(panel)
-	label(panel, "Breakpoint abilities", 16, -246, "GameFontNormalLarge")
+	label(panel, "Breakpoint abilities", 16, -316, "GameFontNormalLarge")
 	local tabs = CreateFrame("Frame", nil, panel)
-	tabs:SetPoint("TOPLEFT", 16, -266)
+	tabs:SetPoint("TOPLEFT", 16, -336)
 	tabs:SetSize(330, 180)
 	tabs.minTabWidth = 82
 	local pages, fields = {}, {}

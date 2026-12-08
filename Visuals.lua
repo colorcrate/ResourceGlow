@@ -18,6 +18,13 @@ local defaultStyle = { speed = 0.30, pulse = 0.10, size = 1, shimmer = 0.9 }
 
 local glowGrid = 4 -- Matches the 4 by 4 Glow.tga atlas.
 local glowFrames = glowGrid * glowGrid
+local tierLabels = { "Idle", "33%", "66%", "100%" }
+local previewSecondsPerTier = 5
+local tierBursts = {
+	{ count = 5, spread = 0.27, reach = 0.33, duration = 0.31, flash = 0.19, size = 14 },
+	{ count = 9, spread = 0.44, reach = 0.50, duration = 0.42, flash = 0.32, size = 17 },
+	{ count = 14, spread = 0.65, reach = 0.68, duration = 0.53, flash = 0.46, size = 20 },
+}
 local strikeTime = 0.36
 local lightningBolts = {
 	{ delay = 0.000, lane = -0.20, reach = 0.69, brightness = 0.90 },
@@ -52,10 +59,45 @@ local function animateField(frame, direction, alpha)
 		frame.glowCell = cell
 		setGlowCell(frame.field, direction.coords, cell)
 		setGlowCell(frame.nextField, direction.coords, (cell + 1) % glowFrames)
+		setGlowCell(frame.burstFlash, direction.coords, cell)
 	end
 	-- Additive textures share the same opacity budget through the transition.
 	frame.field:SetAlpha(alpha * (1 - blend))
 	frame.nextField:SetAlpha(alpha * blend)
+end
+
+local function clearTierBurst(frame)
+	frame.burstStart = nil
+	frame.burstFlash:SetAlpha(0)
+	for _, texture in ipairs(frame.burstMotes) do texture:SetAlpha(0) end
+end
+
+local function animateTierBurst(frame, direction, across, along)
+	local burst = frame.burst
+	local progress = (frame.time - frame.burstStart) / burst.duration
+	if progress >= 1 then
+		clearTierBurst(frame)
+		return
+	end
+
+	local fade = (1 - progress) ^ 1.6 * math.min(1, progress * 12)
+	local travel = 1 - (1 - progress) ^ 2
+	frame.burstFlash:SetAlpha(burst.flash * fade * (1 - progress))
+	for index = 1, burst.count do
+		local texture = frame.burstMotes[index]
+		local lane = (index - 1) / (burst.count - 1) - 0.5
+		local speed = 0.56 + ((index * 7) % 9) * 0.052
+		local diameter = math.min(math.min(across, along) * 0.14, burst.size + (index % 4) * 2)
+		local cross = lane * (0.08 + burst.spread * travel) * (across - diameter)
+		local position = (0.20 + travel * burst.reach * speed - 0.5) * (along - diameter) * direction.sign
+		if direction.vertical then
+			texture:SetPoint("CENTER", frame, "CENTER", cross, position)
+		else
+			texture:SetPoint("CENTER", frame, "CENTER", position, cross)
+		end
+		texture:SetSize(diameter, diameter)
+		texture:SetAlpha(fade * (0.65 + (index % 4) * 0.10))
+	end
 end
 
 local function clearLightning(frame)
@@ -126,6 +168,7 @@ local function animate(frame, elapsed)
 		end
 		mote.texture:SetAlpha(brightness * fade * shimmer * mote.brightness)
 	end
+	if frame.burstStart then animateTierBurst(frame, direction, across, along) end
 	if frame.strikeStart then animateLightning(frame, direction, across, along) end
 end
 
@@ -133,14 +176,19 @@ local function createVisual(parent)
 	local frame = CreateFrame("Frame", nil, parent)
 	frame.time = 0
 	frame.flowTime = 0
-	frame.field = lightTexture(frame, "BACKGROUND", "Glow.tga")
+	local layers = CreateFrame("Frame", nil, frame)
+	layers:SetAllPoints()
+	frame.layers = layers
+	frame.field = lightTexture(layers, "BACKGROUND", "Glow.tga")
 	frame.field:SetAllPoints()
-	frame.nextField = lightTexture(frame, "BACKGROUND", "Glow.tga")
+	frame.nextField = lightTexture(layers, "BACKGROUND", "Glow.tga")
 	frame.nextField:SetAllPoints()
+	frame.burstFlash = lightTexture(layers, "ARTWORK", "Glow.tga")
+	frame.burstFlash:SetAllPoints()
 	frame.motes = {}
 	for index = 1, 14 do
 		frame.motes[index] = {
-			texture = lightTexture(frame, "ARTWORK", "Ember.tga"),
+			texture = lightTexture(layers, "ARTWORK", "Ember.tga"),
 			lane = ((index * 0.618034) % 1 - 0.5) * 0.86,
 			phase = (index * 0.381966) % 1,
 			speed = 0.65 + ((index * 7) % 13) * 0.047,
@@ -149,25 +197,40 @@ local function createVisual(parent)
 			brightness = 0.61 + (index % 7) * 0.062,
 		}
 	end
+	frame.burstMotes = {}
+	for index = 1, tierBursts[#tierBursts].count do
+		frame.burstMotes[index] = lightTexture(layers, "OVERLAY", "Ember.tga")
+	end
 	frame.bolts = {}
 	for index = 1, #lightningBolts do
-		local texture = lightTexture(frame, "OVERLAY", "Lightning.tga")
-		texture:SetVertexColor(1, 0.92, 0.67)
-		frame.bolts[index] = texture
+		frame.bolts[index] = lightTexture(layers, "OVERLAY", "Lightning.tga")
 	end
 	frame:SetScript("OnUpdate", animate)
 	frame:SetScript("OnSizeChanged", function(self) animate(self, 0) end)
 	frame:SetScript("OnHide", function(self)
 		clearLightning(self)
+		clearTierBurst(self)
 		self.energyCharged = false
+		self.lastTier = nil
 	end)
 	return frame
 end
 
-function addon:SetGlowState(frame, direction, powerType, color, intensity)
+function addon:SetGlowState(frame, direction, powerType, color, intensity, opacity)
 	local orientation = directions[direction]
 	local previousIntensity = frame.intensity
 	frame.intensity = intensity
+	if frame.opacity ~= opacity then
+		frame.opacity = opacity
+		frame.layers:SetAlpha(opacity)
+	end
+	local tier = math.floor(intensity * 3 + 0.5)
+	if frame.lastTier and tier > frame.lastTier then
+		clearTierBurst(frame)
+		frame.burst = tierBursts[tier]
+		frame.burstStart = frame.time
+	end
+	frame.lastTier = tier
 	local energyCharged = powerType == self.energyPower and intensity == 1
 	if energyCharged and not frame.energyCharged and not frame.strikeStart then
 		frame.strikeStart = frame.time
@@ -185,13 +248,18 @@ function addon:SetGlowState(frame, direction, powerType, color, intensity)
 	frame.glowCell = nil
 	frame.field:SetVertexColor(r, g, b)
 	frame.nextField:SetVertexColor(r, g, b)
+	frame.burstFlash:SetVertexColor(0.25 + 0.75 * r, 0.25 + 0.75 * g, 0.25 + 0.75 * b)
 	for _, mote in ipairs(frame.motes) do
 		mote.texture:SetTexCoord(unpack(orientation.coords))
 		mote.texture:SetVertexColor(0.34 + 0.66 * r, 0.34 + 0.66 * g, 0.34 + 0.66 * b)
 	end
+	for _, texture in ipairs(frame.burstMotes) do
+		texture:SetVertexColor(0.45 + 0.55 * r, 0.45 + 0.55 * g, 0.45 + 0.55 * b)
+	end
 	local coords = orientation.coords
 	for index, bolt in ipairs(lightningBolts) do
 		local texture = frame.bolts[index]
+		texture:SetVertexColor(0.625 + 0.375 * r, 0.625 + 0.375 * g, 0.625 + 0.375 * b)
 		if bolt.mirrored then
 			texture:SetTexCoord(1 - coords[1], coords[2], 1 - coords[3], coords[4],
 				1 - coords[5], coords[6], 1 - coords[7], coords[8])
@@ -218,6 +286,7 @@ function addon:CreateGlow()
 
 	local controls = CreateFrame("Frame", nil, frame, "BackdropTemplate")
 	controls:SetAllPoints()
+	controls:SetFrameLevel(frame.layers:GetFrameLevel() + 1)
 	controls:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
 	controls:SetBackdropBorderColor(1, 0.82, 0, 0.8)
 	controls:Hide()
@@ -254,9 +323,33 @@ end
 
 function addon:CreateGlowPreview(holder)
 	self.previewHolder = holder
-	self.preview = createVisual(holder)
-	self.preview:SetPoint("CENTER")
+	local preview = createVisual(holder)
+	preview:SetPoint("CENTER")
+
+	local overlay = CreateFrame("Frame", nil, holder)
+	overlay:SetAllPoints()
+	overlay:SetFrameLevel(preview.layers:GetFrameLevel() + 1)
+	local tierText = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	tierText:SetPoint("TOPRIGHT", -8, -8)
+	local function resetCycle()
+		preview.tier, preview.tierElapsed = 0, 0
+		tierText:SetText(tierLabels[1])
+	end
+	resetCycle()
+	preview:HookScript("OnHide", resetCycle)
+	preview:SetScript("OnUpdate", function(frame, elapsed)
+		animate(frame, elapsed)
+		if not frame.direction then return end
+		frame.tierElapsed = (frame.tierElapsed + elapsed) % (previewSecondsPerTier * #tierLabels)
+		local tier = math.floor(frame.tierElapsed / previewSecondsPerTier)
+		if frame.tier ~= tier then
+			frame.tier = tier
+			tierText:SetText(tierLabels[tier + 1])
+			self:SetGlowState(frame, self.db.direction, frame.powerType, frame.color, tier / 3, frame.opacity)
+		end
+	end)
 	holder:SetScript("OnSizeChanged", function() self:ResizePreview() end)
+	self.preview = preview
 end
 
 function addon:ResizePreview()

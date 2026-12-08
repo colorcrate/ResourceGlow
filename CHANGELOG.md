@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.3.0
+
+- Added an opacity slider and a custom glow color, both saved with profiles.
+- The live preview cycles through the four labeled brightness tiers every five seconds.
+- Rising to a new tier adds a flash and a spray of embers. Higher tiers produce larger bursts.
+- bugfix: Opening settings starts the preview at Idle even before a tier is set.
+
 ## 0.2.5
 
 - The glow’s fading edge now ripples, with brighter and dimmer patches moving through the gradient.

@@ -22,6 +22,7 @@ local defaults = {
 	y = 0,
 	direction = "UP",
 	displayMode = "ANY",
+	opacity = 1,
 }
 local anchorPoints = {
 	TOPLEFT = true, TOP = true, TOPRIGHT = true,
@@ -61,6 +62,14 @@ local function normalizeSettings(saved)
 	end
 	settings.width = addon:ClampSize("width", settings.width)
 	settings.height = addon:ClampSize("height", settings.height)
+	settings.opacity = math.max(0, math.min(1, settings.opacity))
+	local color = saved.color
+	if type(color) == "table" and type(color[1]) == "number" and type(color[2]) == "number" and type(color[3]) == "number" then
+		settings.color = {}
+		for index = 1, 3 do
+			settings.color[index] = math.max(0, math.min(1, color[index]))
+		end
+	end
 	if not anchorPoints[settings.point] then settings.point = defaults.point end
 	if not anchorPoints[settings.relativePoint] then settings.relativePoint = defaults.relativePoint end
 	settings.direction = validChoice(addon.directions, settings.direction) or defaults.direction
@@ -129,6 +138,15 @@ local function isSecret(value)
 	return type(issecretvalue) == "function" and issecretvalue(value)
 end
 
+function addon:GetPlayerPowerType()
+	local powerType = UnitPowerType("player")
+	if not isSecret(powerType) then return powerType end
+end
+
+function addon:GetGlowColor(powerType)
+	return self.db.color or powerColors[powerType] or powerColors[0]
+end
+
 local function hasFullEnergy()
 	local energy = UnitPower("player", addon.energyPower)
 	local maximum = UnitPowerMax("player", addon.energyPower)
@@ -173,16 +191,17 @@ function addon:UpdateState()
 	local previewVisible = self.preview and self.preview:IsVisible()
 	self.glow:SetShown(visible)
 	if not visible and not previewVisible then return end
-	local powerType = UnitPowerType("player")
-	if isSecret(powerType) then powerType = nil end
-	local intensity = self:GetIntensity(powerType)
-	local color = powerColors[powerType] or powerColors[0]
+	local powerType = self:GetPlayerPowerType()
+	local color = self:GetGlowColor(powerType)
 	if visible then
-		self:SetGlowState(self.glow, self.db.direction, powerType, color, intensity)
+		self:SetGlowState(self.glow, self.db.direction, powerType, color, self:GetIntensity(powerType), self.db.opacity)
 	end
 	if previewVisible then
-		self:SetGlowState(self.preview, self.db.direction, powerType, color, intensity)
-		self.previewStatus:SetText(shown and "Glow is visible in the world" or "Hidden in the world by display rule")
+		local previewIntensity = (self.preview.tier or 0) / 3
+		self:SetGlowState(self.preview, self.db.direction, powerType, color, previewIntensity, self.db.opacity)
+		local status = shown and "Glow is visible in the world" or "Hidden in the world by display rule"
+		if self.db.opacity == 0 then status = "Hidden at 0% opacity" end
+		self.previewStatus:SetText(status)
 	end
 end
 
