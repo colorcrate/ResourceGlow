@@ -10,9 +10,9 @@ local directions = {
 }
 
 local styles = {
-	[0] = { file = "Star.tga", speed = 0.82, size = 1.13, stretch = 1.0, wobble = 0.085, flicker = 8 },
-	[1] = { file = "Lightning.tga", speed = 1.42, size = 0.98, stretch = 2.2, wobble = 0.048, flicker = 21 },
-	[3] = { file = "Ember.tga", speed = 1.0, size = 1.0, stretch = 1.05, wobble = 0.027, flicker = 4 },
+	[0] = { file = "Star.tga", speed = 0.82, rise = 1.5, size = 0.80, wobble = 0.027, twinkle = true },
+	[1] = { file = "Lightning.tga", speed = 1.42, density = 1.85, bolt = true },
+	[3] = { file = "Ember.tga", speed = 1.0, rise = 1.0, size = 1.0, wobble = 0.006, fan = true },
 }
 local defaultStyle = styles[3]
 
@@ -27,16 +27,17 @@ local glowGrid, glowFrames = 8, 16 -- Four sequences of 16 frames in Glow.tga.
 addon.tierLabels = { [0] = "Idle", "33%", "66%", "100%" }
 local previewSecondsPerTier = 5
 local tierBursts = {
-	{ count = 5, spread = 0.27, reach = 0.30, duration = 0.31, flash = 0.19, size = 14 },
-	{ count = 9, spread = 0.44, reach = 0.50, duration = 0.42, flash = 0.32, size = 17 },
-	{ count = 14, spread = 0.65, reach = 0.78, duration = 0.53, flash = 0.46, size = 20 },
+	{ spread = 0.49, reach = 0.34, duration = 0.30, flash = 0.12, brightness = 0.72 },
+	{ spread = 0.72, reach = 0.58, duration = 0.39, flash = 0.18, brightness = 0.87 },
+	{ spread = 0.98, reach = 1.00, duration = 0.48, flash = 0.24, brightness = 1.00 },
 }
-local strikeTime = 0.36
-local lightningBolts = {
-	{ delay = 0.000, lane = -0.20, reach = 0.69, brightness = 0.90 },
-	{ delay = 0.028, lane = 0.08, reach = 0.91, brightness = 1.00, mirrored = true },
-	{ delay = 0.060, lane = 0.27, reach = 0.53, brightness = 0.72 },
+local waveEchoes = {
+	{ delay = 0, reach = 1.00, brightness = 1.00 },
+	{ delay = 0.054, reach = 0.89, brightness = 0.46 },
+	{ delay = 0.112, reach = 0.75, brightness = 0.26 },
 }
+-- The lateral slant of each tile, in the order used by Lightning.tga.
+local boltSlants = { -0.9, 0.9, 0.8, -0.8, -0.55, 0.7, -0.75, 0.75 }
 
 local function lightTexture(frame, layer, file, blend)
 	local texture = frame:CreateTexture(nil, layer)
@@ -58,13 +59,21 @@ local function place(region, frame, direction, cross, position, width, length)
 	end
 end
 
+local function setAtlasCell(texture, coords, cell, columns, rows)
+	local left = (cell % columns) / columns
+	local top = math.floor(cell / columns) / rows
+	texture:SetTexCoord(left + coords[1] / columns, top + coords[2] / rows,
+		left + coords[3] / columns, top + coords[4] / rows,
+		left + coords[5] / columns, top + coords[6] / rows,
+		left + coords[7] / columns, top + coords[8] / rows)
+end
+
 local function setGlowCell(texture, coords, cell)
-	local left = (cell % glowGrid) / glowGrid
-	local top = math.floor(cell / glowGrid) / glowGrid
-	texture:SetTexCoord(left + coords[1] / glowGrid, top + coords[2] / glowGrid,
-		left + coords[3] / glowGrid, top + coords[4] / glowGrid,
-		left + coords[5] / glowGrid, top + coords[6] / glowGrid,
-		left + coords[7] / glowGrid, top + coords[8] / glowGrid)
+	setAtlasCell(texture, coords, cell, glowGrid, glowGrid)
+end
+
+local function setBoltCell(mote, direction)
+	setAtlasCell(mote.texture, direction.coords, (mote.variant or 1) - 1, 4, 2)
 end
 
 local function animateField(frame, direction, tier, elapsed, across, along)
@@ -110,16 +119,72 @@ local function spawnMote(frame, tier, style)
 	for _, mote in ipairs(frame.motes) do
 		if not mote.age then
 			mote.age = 0
-			mote.life = tier.life / style.speed * (0.68 + random(frame) * 0.70)
-			mote.lane = (random(frame) - 0.5) * 0.73
-			mote.phase = random(frame) * math.pi * 2
-			mote.wobble = 2.2 + random(frame) * 3.1
-			mote.size = (10 + random(frame) * 12) * style.size
 			mote.brightness = 0.66 + random(frame) * 0.34
 			mote.reach = frame.fill
+			if style.bolt then
+				mote.life = 0.092 + random(frame) * 0.096
+				mote.lane = (random(frame) - 0.5) * 0.76
+				mote.height = 0.12 + random(frame) * 0.76
+				mote.variant = math.floor(random(frame) * #boltSlants) + 1
+				mote.size = 10 + random(frame) * 20
+				mote.aspect = 0.38 + random(frame) * 0.20
+				mote.drift = 2 + random(frame) * 3
+				setBoltCell(mote, frame.direction)
+			else
+				mote.life = tier.life / (style.speed * style.rise) * (0.68 + random(frame) * 0.70)
+				mote.lane = (random(frame) - 0.5) * (style.fan and 0.20 or 0.72)
+				mote.slope = style.fan and (random(frame) - 0.5) * 0.65 or 0
+				mote.phase = random(frame) * math.pi * 2
+				mote.wobble = 2.2 + random(frame) * 3.1
+				mote.twinkleRate = 0.9 + random(frame) * 0.9
+				mote.size = (10 + random(frame) * 12) * style.size
+			end
 			return
 		end
 	end
+end
+
+local function drawBolt(frame, mote, direction, tier, progress, sizeScale, across, along)
+	local span = along * mote.reach
+	local length = math.min(mote.size * sizeScale, span * 0.64)
+	local width = length * mote.aspect
+	local drift = math.min(mote.drift, span - length)
+	local crossSign = direction.vertical and direction.sign or -direction.sign
+	local cross = mote.lane * (across - width) + drift * progress * boltSlants[mote.variant] * crossSign
+	local maxCross = (across - width) * 0.5
+	cross = math.max(-maxCross, math.min(maxCross, cross))
+	local rise = length * 0.5 + (span - length - drift) * mote.height + drift * progress
+	local flash = 1
+	if progress >= 0.68 then
+		flash = 0.69 * ((1 - progress) / 0.32) ^ 2
+	elseif progress >= 0.44 then
+		flash = 0.69
+	elseif progress >= 0.27 then
+		flash = 0.16
+	end
+	local crestFade = math.max(0, math.min(1, (along * frame.fill - rise) / (length * 0.5)))
+	place(mote.texture, frame, direction, cross, (rise - along * 0.5) * direction.sign, width, length)
+	mote.texture:SetAlpha(tier.moteAlpha * mote.brightness * flash * crestFade)
+end
+
+local function drawRisingMote(frame, mote, direction, tier, style, progress, sizeScale, across, along)
+	local width = mote.size * sizeScale
+	local length = math.min(width, along * mote.reach * 0.47)
+	local travel = progress * (style.fan and (1.23 - 0.23 * progress) or (0.82 + 0.18 * progress))
+	local wobble = style.wobble * (math.sin(mote.phase + mote.age * mote.wobble) - math.sin(mote.phase))
+	local room = across - width
+	local cross = mote.lane * room + mote.slope * travel * math.min(room, along * mote.reach * 1.15)
+	cross = cross + wobble * math.min(room, 145)
+	local rise = length * 0.5 + travel * (along * mote.reach - length)
+	local fade = math.min(1, progress * 11, (1 - progress) * 4.5)
+	local crestFade = math.max(0, math.min(1, (along * frame.fill - rise) / length))
+	local twinkle = 1
+	if style.twinkle then
+		local phase = (mote.age * mote.twinkleRate + mote.phase / (math.pi * 2)) % 1
+		twinkle = 0.72 + 0.28 * (1 - math.abs(2 * phase - 1)) ^ 8
+	end
+	place(mote.texture, frame, direction, cross, (rise - along * 0.5) * direction.sign, width, length)
+	mote.texture:SetAlpha(tier.moteAlpha * mote.brightness * fade * crestFade * twinkle)
 end
 
 local function animateMotes(frame, direction, tier, style, elapsed, across, along)
@@ -131,18 +196,10 @@ local function animateMotes(frame, direction, tier, style, elapsed, across, alon
 			if progress >= 1 then
 				mote.age = nil
 				mote.texture:SetAlpha(0)
+			elseif style.bolt then
+				drawBolt(frame, mote, direction, tier, progress, sizeScale, across, along)
 			else
-				local width = mote.size * sizeScale
-				local length = math.min(width * style.stretch, along * mote.reach * 0.47)
-				local cross = (mote.lane + style.wobble * math.sin(mote.phase + mote.age * mote.wobble)) * (across - width)
-				local travel = progress * (0.82 + 0.18 * progress)
-				local rise = length * 0.5 + travel * (along * mote.reach - length)
-				local position = (rise - along * 0.5) * direction.sign
-				local fade = math.min(1, progress * 11, (1 - progress) * 4.5)
-				local crestFade = math.max(0, math.min(1, (along * frame.fill - rise) / length))
-				local shimmer = 0.73 + 0.27 * math.sin(mote.phase + mote.age * style.flicker)
-				place(mote.texture, frame, direction, cross, position, width, length)
-				mote.texture:SetAlpha(tier.moteAlpha * mote.brightness * shimmer * fade * crestFade)
+				drawRisingMote(frame, mote, direction, tier, style, progress, sizeScale, across, along)
 			end
 		end
 	end
@@ -150,7 +207,7 @@ local function animateMotes(frame, direction, tier, style, elapsed, across, alon
 	frame.spawnDelay = frame.spawnDelay - elapsed
 	if frame.spawnDelay <= 0 then
 		spawnMote(frame, tier, style)
-		frame.spawnDelay = tier.interval / style.speed * (0.50 + random(frame) * 1.14)
+		frame.spawnDelay = tier.interval / (style.speed * (style.density or 1)) * (0.50 + random(frame) * 1.14)
 	end
 end
 
@@ -165,68 +222,30 @@ end
 local function clearTierBurst(frame)
 	frame.burstStart = nil
 	frame.burstFlash:SetAlpha(0)
-	for _, mote in ipairs(frame.burstMotes) do mote.texture:SetAlpha(0) end
-end
-
-local function startTierBurst(frame, tier)
-	clearTierBurst(frame)
-	local burst = tierBursts[tier]
-	frame.burst = burst
-	frame.burstStart = frame.time
-	for index = 1, burst.count do
-		local mote = frame.burstMotes[index]
-		mote.lane = random(frame) - 0.5
-		mote.speed = 0.56 + random(frame) * 0.39
-		mote.delay = random(frame) * 0.12
-		mote.size = burst.size + random(frame) * 5
-	end
+	for _, texture in ipairs(frame.waves) do texture:SetAlpha(0) end
 end
 
 local function animateTierBurst(frame, direction, across, along)
 	local burst = frame.burst
-	local progress = (frame.time - frame.burstStart) / burst.duration
-	if progress >= 1 then
+	local elapsed = frame.time - frame.burstStart
+	if elapsed >= burst.duration + waveEchoes[#waveEchoes].delay then
 		clearTierBurst(frame)
 		return
 	end
-
+	local progress = math.min(1, elapsed / burst.duration)
 	local fade = (1 - progress) ^ 1.6 * math.min(1, progress * 12)
 	frame.burstFlash:SetAlpha(burst.flash * fade * (1 - progress))
-	for index = 1, burst.count do
-		local mote = frame.burstMotes[index]
-		local age = math.max(0, progress - mote.delay)
-		local travel = 1 - (1 - age) ^ 2
-		local width = math.min(math.min(across, along) * 0.14, mote.size)
-		local length = math.min(width * frame.style.stretch, along * frame.fill * 0.47)
-		local cross = mote.lane * (0.11 + burst.spread * travel) * (across - width)
-		local reach = math.min(frame.fill, burst.reach)
-		local position = ((length - along) * 0.5 + travel * (along * reach - length) * mote.speed) * direction.sign
-		place(mote.texture, frame, direction, cross, position, width, length)
-		mote.texture:SetAlpha(math.min(1, age * 13) * (1 - progress) ^ 1.7 * mote.speed)
-	end
-end
-
-local function clearLightning(frame)
-	frame.strikeStart = nil
-	for _, texture in ipairs(frame.bolts) do texture:SetAlpha(0) end
-end
-
-local function animateLightning(frame, direction, across, along)
-	local elapsed = frame.time - frame.strikeStart
-	if elapsed >= strikeTime + lightningBolts[#lightningBolts].delay then
-		clearLightning(frame)
-		return
-	end
-	for index, bolt in ipairs(lightningBolts) do
-		local age = math.max(0, elapsed - bolt.delay)
-		local rise = math.min(1, age / 0.075)
-		local fade = math.max(0, 1 - (age / strikeTime)) ^ 2
-		local width = math.min(across * 0.37, along * 0.45)
-		local length = along * bolt.reach * (0.18 + 0.82 * rise)
-		local position = (length - along) * 0.5 * direction.sign
-		local texture = frame.bolts[index]
-		place(texture, frame, direction, across * bolt.lane, position, width, length)
-		texture:SetAlpha(bolt.brightness * fade * math.min(1, age / 0.035))
+	for index, echo in ipairs(waveEchoes) do
+		local age = math.max(0, math.min(1, (elapsed - echo.delay) / burst.duration))
+		local expansion = 1 - (1 - age) ^ 2.4
+		local reach = along * burst.reach * echo.reach
+		local width = across * burst.spread * echo.reach * (0.30 + 0.70 * expansion)
+		local length = reach * (0.19 + 0.65 * expansion)
+		local lift = reach * 0.16 * expansion
+		local position = ((length - along) * 0.5 + lift) * direction.sign
+		local texture = frame.waves[index]
+		place(texture, frame, direction, 0, position, width, length)
+		texture:SetAlpha(burst.brightness * echo.brightness * math.min(1, age * 15) * (1 - age) ^ 1.5)
 	end
 end
 
@@ -242,7 +261,6 @@ local function animate(frame, elapsed)
 	animateField(frame, direction, tier, elapsed, across, along)
 	animateMotes(frame, direction, tier, frame.style, elapsed, across, along)
 	if frame.burstStart then animateTierBurst(frame, direction, across, along) end
-	if frame.strikeStart then animateLightning(frame, direction, across, along) end
 end
 
 local function createVisual(parent)
@@ -268,34 +286,19 @@ local function createVisual(parent)
 	for index = 1, 30 do
 		frame.motes[index] = { texture = lightTexture(layers, "ARTWORK", "Ember.tga") }
 	end
-	frame.burstMotes = {}
-	for index = 1, tierBursts[#tierBursts].count do
-		frame.burstMotes[index] = { texture = lightTexture(layers, "OVERLAY", "Ember.tga") }
-	end
-	frame.bolts = {}
-	for index = 1, #lightningBolts do
-		frame.bolts[index] = lightTexture(layers, "OVERLAY", "Lightning.tga")
+	frame.waves = {}
+	for index = 1, #waveEchoes do
+		frame.waves[index] = lightTexture(layers, "OVERLAY", "Wave.tga")
 	end
 	frame:SetScript("OnUpdate", animate)
 	frame:SetScript("OnSizeChanged", function(self) animate(self, 0) end)
 	frame:SetScript("OnHide", function(self)
-		clearLightning(self)
 		clearTierBurst(self)
 		clearMotes(self)
-		self.energyCharged = false
 		self.currentTier, self.fill = nil, nil
 		self.direction, self.glowCell = nil, nil
 	end)
 	return frame
-end
-
-local function styleParticles(particles, file, coords, r, g, b, retintTexture)
-	for _, mote in ipairs(particles) do
-		local texture = mote.texture
-		if retintTexture then texture:SetTexture(media .. file) end
-		texture:SetTexCoord(unpack(coords))
-		texture:SetVertexColor(r, g, b)
-	end
 end
 
 function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, fraction, spellReady)
@@ -311,16 +314,10 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	local previousTier = frame.currentTier
 	frame.currentTier = tier
 	if previousTier and tier > previousTier then
-		startTierBurst(frame, tier)
+		clearTierBurst(frame)
+		frame.burst, frame.burstStart = tierBursts[tier], frame.time
 		frame.spawnDelay = 0
 	end
-	local energyCharged = powerType == self.energyPower and tier == 3
-	if energyCharged and not frame.energyCharged and not frame.strikeStart then
-		frame.strikeStart = frame.time
-	elseif powerType ~= self.energyPower and frame.strikeStart then
-		clearLightning(frame)
-	end
-	frame.energyCharged = energyCharged
 
 	local style = styles[powerType] or defaultStyle
 	if frame.direction == orientation and frame.color == color and frame.powerType == powerType then
@@ -339,19 +336,49 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	frame.nextField:SetVertexColor(r, g, b)
 	frame.burstFlash:SetVertexColor(0.25 + 0.75 * r, 0.25 + 0.75 * g, 0.25 + 0.75 * b)
 	local coords = orientation.coords
-	styleParticles(frame.motes, style.file, coords, 0.34 + 0.66 * r, 0.34 + 0.66 * g, 0.34 + 0.66 * b, styleChanged)
-	styleParticles(frame.burstMotes, style.file, coords, 0.45 + 0.55 * r, 0.45 + 0.55 * g, 0.45 + 0.55 * b, styleChanged)
-	for index, bolt in ipairs(lightningBolts) do
-		local texture = frame.bolts[index]
-		texture:SetVertexColor(0.625 + 0.375 * r, 0.625 + 0.375 * g, 0.625 + 0.375 * b)
-		if bolt.mirrored then
-			texture:SetTexCoord(1 - coords[1], coords[2], 1 - coords[3], coords[4],
-				1 - coords[5], coords[6], 1 - coords[7], coords[8])
-		else
-			texture:SetTexCoord(unpack(coords))
-		end
+	for _, mote in ipairs(frame.motes) do
+		local texture = mote.texture
+		if styleChanged then texture:SetTexture(media .. style.file) end
+		if style.bolt then setBoltCell(mote, orientation) else texture:SetTexCoord(unpack(coords)) end
+		texture:SetVertexColor(0.34 + 0.66 * r, 0.34 + 0.66 * g, 0.34 + 0.66 * b)
+	end
+	for _, texture in ipairs(frame.waves) do
+		texture:SetTexCoord(unpack(coords))
+		texture:SetVertexColor(0.55 + 0.45 * r, 0.55 + 0.45 * g, 0.55 + 0.45 * b)
 	end
 	animate(frame, 0)
+end
+
+function addon:SetNativeResourceFill(enabled, value)
+	local frame = self.glow
+	local meter = frame.nativeMeter
+	if not enabled then
+		if meter then meter:Hide() end
+		return
+	end
+	if not meter then
+		meter = CreateFrame("StatusBar", nil, frame.layers)
+		meter:SetAllPoints()
+		meter:SetFrameLevel(frame.layers:GetFrameLevel() + 1)
+		meter:SetStatusBarTexture(media .. "Meter.tga")
+		meter:SetMinMaxValues(0, 1)
+		frame.nativeMeter = meter
+	end
+	if meter.orientation ~= frame.direction then
+		local direction = frame.direction
+		meter:SetOrientation(direction.vertical and "VERTICAL" or "HORIZONTAL")
+		meter:SetRotatesTexture(direction.vertical)
+		meter:SetReverseFill(direction.sign < 0)
+		meter.orientation = direction
+	end
+	if meter.resourceColor ~= frame.color then
+		local r, g, b = unpack(frame.color)
+		meter:SetStatusBarColor(r, g, b, 0.69)
+		meter.resourceColor = frame.color
+	end
+	-- The client draws the opaque value directly. Lua never uses it to choose a tier.
+	meter:SetValue(value)
+	meter:Show()
 end
 
 function addon:CreateGlow()
@@ -370,7 +397,7 @@ function addon:CreateGlow()
 
 	local controls = CreateFrame("Frame", nil, frame, "BackdropTemplate")
 	controls:SetAllPoints()
-	controls:SetFrameLevel(frame.layers:GetFrameLevel() + 1)
+	controls:SetFrameLevel(frame.layers:GetFrameLevel() + 2)
 	controls:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
 	controls:SetBackdropBorderColor(1, 0.82, 0, 0.8)
 	controls:Hide()

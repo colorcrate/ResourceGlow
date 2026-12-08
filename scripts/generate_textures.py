@@ -18,15 +18,16 @@ GLOW_MOTION = (
     (0.145, 0.41, 0.035),
 )
 
-BOLT = (
-    (0.06, 0.01), (-0.09, 0.13), (0.17, 0.23), (0.08, 0.34), (0.35, 0.45),
-    (0.16, 0.51), (0.22, 0.59), (-0.10, 0.68), (-0.03, 0.74), (-0.33, 0.83),
-    (-0.28, 0.89), (-0.50, 0.99),
-)
-BRANCHES = (
-    (BOLT[3], (-0.19, 0.40), (-0.11, 0.48), (-0.43, 0.55), (-0.51, 0.64)),
-    (BOLT[6], (0.47, 0.63), (0.36, 0.71), (0.62, 0.80)),
-    (BOLT[8], (0.12, 0.84), (0.03, 0.88), (0.19, 0.96)),
+BOLT_COLUMNS, BOLT_ROWS, BOLT_SIZE = 4, 2, 64
+BOLTS: tuple[tuple[Point, ...], ...] = (
+    ((0.51, 0.10), (0.04, 0.31), (0.18, 0.57), (-0.59, 0.90)),
+    ((-0.52, 0.10), (0.25, 0.36), (-0.15, 0.55), (0.37, 0.71), (0.63, 0.88)),
+    ((-0.62, 0.13), (-0.33, 0.37), (-0.42, 0.57), (0.31, 0.67), (0.56, 0.89)),
+    ((0.56, 0.12), (0.18, 0.26), (0.46, 0.47), (-0.16, 0.58), (-0.51, 0.88)),
+    ((0.36, 0.09), (0.09, 0.44), (-0.51, 0.55), (-0.32, 0.91)),
+    ((-0.46, 0.13), (-0.05, 0.28), (-0.28, 0.49), (0.53, 0.68), (0.43, 0.88)),
+    ((0.44, 0.10), (-0.20, 0.37), (0.12, 0.55), (-0.09, 0.73), (-0.62, 0.91)),
+    ((-0.54, 0.12), (0.12, 0.25), (0.03, 0.51), (0.48, 0.57), (0.38, 0.88)),
 )
 
 
@@ -89,16 +90,37 @@ def distance_to_path(x: float, y: float, points: tuple[Point, ...]) -> float:
     return closest
 
 
-def lightning_alpha(x: float, y: float) -> float:
-    main = distance_to_path(x, y, BOLT)
-    branch = min(distance_to_path(x, y, points) for points in BRANCHES)
-    core = 0.94 * math.exp(-(main / 0.008) ** 2)
-    forks = 0.63 * math.exp(-(branch / 0.0055) ** 2)
-    halo = 0.30 * math.exp(-(main / 0.024) ** 2) + 0.16 * math.exp(-(branch / 0.018) ** 2)
-    halo += 0.15 * math.exp(-(main / 0.055) ** 2)
-    edge = smoothstep(0.0, 0.065, y) * (1.0 - smoothstep(0.94, 1.0, y))
-    edge *= 1.0 - smoothstep(0.73, 1.0, abs(x))
-    return min(1.0, max(core, forks) + halo) * edge
+def lightning_atlas_alpha(column: int, row: int) -> float:
+    tile_row, y = divmod(row, BOLT_SIZE)
+    tile_column, x = divmod(column, BOLT_SIZE)
+    index = (BOLT_ROWS - 1 - tile_row) * BOLT_COLUMNS + tile_column
+    x = 2.0 * x / (BOLT_SIZE - 1) - 1.0
+    y = y / (BOLT_SIZE - 1)
+    distance = distance_to_path(x, y, BOLTS[index])
+    core = 0.93 * math.exp(-(distance / 0.015) ** 2)
+    halo = 0.27 * math.exp(-(distance / 0.041) ** 2) + 0.09 * math.exp(-(distance / 0.073) ** 2)
+    edge = smoothstep(0.0, 0.08, y) * (1.0 - smoothstep(0.91, 1.0, y))
+    edge *= 1.0 - smoothstep(0.74, 1.0, abs(x))
+    return min(1.0, core + halo) * edge
+
+
+def wave_alpha(x: float, y: float) -> float:
+    """A rounded crest with a bright leading rim and a soft trailing band."""
+    crest = 0.10 + 0.72 * math.sqrt(max(0.0, 1.0 - (x * 0.98) ** 2))
+    rim = 0.89 * math.exp(-((y - crest) / 0.026) ** 2)
+    trail = 0.30 * math.exp(-((y - crest + 0.046) / 0.073) ** 2)
+    bloom = 0.13 * math.exp(-((y - crest + 0.040) / 0.125) ** 2)
+    edge = (1.0 - smoothstep(0.68, 1.0, abs(x))) * smoothstep(0.0, 0.075, y)
+    edge *= 1.0 - smoothstep(0.88, 1.0, y)
+    return min(1.0, rim + trail + bloom) * edge
+
+
+def meter_alpha(x: float, y: float) -> float:
+    """Feather the native bar across its width and at both ends."""
+    cross = 2.0 * y - 1.0
+    plume = max(0.0, 1.0 - cross * cross) ** 2.3
+    ends = 1.0 - smoothstep(0.73, 1.0, abs(x))
+    return plume * ends
 
 
 def write_tga(name: str, width: int, height: int, alpha: Callable[[int, int], float]) -> None:
@@ -121,4 +143,6 @@ if __name__ == "__main__":
     write_tga("Glow.tga", GLOW_GRID * GLOW_SIZE, GLOW_GRID * GLOW_SIZE, glow_atlas_alpha)
     write_texture("Ember.tga", 32, 32, ember_alpha)
     write_texture("Star.tga", 64, 64, star_alpha)
-    write_texture("Lightning.tga", 128, 256, lightning_alpha)
+    write_tga("Lightning.tga", BOLT_COLUMNS * BOLT_SIZE, BOLT_ROWS * BOLT_SIZE, lightning_atlas_alpha)
+    write_texture("Wave.tga", 128, 128, wave_alpha)
+    write_texture("Meter.tga", 128, 64, meter_alpha)

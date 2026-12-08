@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.4.1
+
+- Mana stars are smaller and rise faster with less sway and a sharper twinkle.
+- Energy sparks fan out from a narrow origin. Rage uses short, varied sparks of lightning that flash in place and creep a few pixels.
+- Tier increases send out a rounded wave of light with two fading echoes.
+- bugfix: Automatic resource fill follows Energy, Rage, and Mana when WoW restricts their numeric values, including while pinned to the PRD.
+
 ## 0.4.0
 
 - Each brightness tier has its own glow height, ripple speed, and particle activity. Full brightness is taller and more opaque.

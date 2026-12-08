@@ -14,13 +14,13 @@ Open **Esc > Options > AddOns > ResourceGlow**, or type `/rg`. Changes apply imm
 - **Pin to top of Personal Resource Display** lets the glow follow the top visible PRD bar, including when a form change adds or removes bars. The glow is slightly wider than the PRD and appears when the PRD is visible.
 - Open **Profiles** under ResourceGlow to save a named snapshot or load an existing one. Profiles are shared across characters on your account. Load a snapshot, try changes, and choose **Update profile** when you want to save over it.
 
-The highest active breakpoint sets the tier. The glow grows with the resource bar when a slot is empty, with a short glow at low resource. A ready spell can raise it to the height of its tier. Higher tiers ripple faster, emit more particles, and start with larger bursts.
+The highest active breakpoint sets the tier. The glow grows with the resource bar when a slot is empty, with a short glow at low resource. A ready spell can raise it to the height of its tier. Higher tiers ripple faster, emit more particles, and start with a larger rounded wave of light and two echoes.
 
-Energy releases bright bubbles and adds a brief lightning strike at the top tier. Mana releases swaying, twinkling stars. Rage releases quick, flickering lightning. Particles rise from the source edge in the selected direction. Other power types use their resource color at idle brightness.
+Energy sparks fan out from the source edge. Small Mana stars rise quickly and twinkle with a slight sway. Rage makes short lightning bolts flash and crawl over the glow. Other power types use their resource color at idle brightness.
 
 ## Compatibility
 
-Built against the WoW Forever `1.60.1.71309` UI/API source, with interface version `16001` and modern `C_Spell` APIs. The interface number and API may change with client updates. Automatic tiers use resource percentages when WoW makes them readable. Spell slots use the spell readiness that WoW exposes.
+Built against the WoW Forever `1.60.1.71309` UI/API source, with interface version `16001` and modern `C_Spell` APIs. The interface number and API may change with client updates. Automatic tier effects use readable resource percentages. When WoW restricts those values, the client draws the resource fill directly. Spell slots use the spell readiness that WoW exposes.
 
 ## Install
 

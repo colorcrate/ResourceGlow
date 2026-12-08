@@ -215,10 +215,14 @@ end
 local function getPowerFraction(powerType)
 	local power = UnitPower("player", powerType)
 	local maximum = UnitPowerMax("player", powerType)
-	if not readableNumber(power) or not readableNumber(maximum) or maximum <= 0 then
-		return
+	if readableNumber(power) and readableNumber(maximum) and maximum > 0 then
+		return math.max(0, math.min(1, power / maximum))
 	end
-	return math.max(0, math.min(1, power / maximum))
+	if UnitPowerPercent then
+		local fraction = UnitPowerPercent("player", powerType)
+		if readableNumber(fraction) then return math.max(0, math.min(1, fraction)) end
+		if isSecret(fraction) then return nil, fraction end
+	end
 end
 
 local powerThresholds = { 0.33, 0.66, 1 }
@@ -226,9 +230,9 @@ local powerThresholds = { 0.33, 0.66, 1 }
 function addon:GetBreakpoint(powerType)
 	local spells = self.db.spellsByPower[powerType]
 	if not spells then return 0 end
-	local fraction
+	local fraction, displayFraction
 	if spells[1] == "" or spells[2] == "" or spells[3] == "" then
-		fraction = getPowerFraction(powerType)
+		fraction, displayFraction = getPowerFraction(powerType)
 	end
 	for index = 3, 1, -1 do
 		local identifier = spells[index]
@@ -236,10 +240,10 @@ function addon:GetBreakpoint(powerType)
 			if fraction and fraction >= powerThresholds[index] then return index, fraction end
 		else
 			local ok, usable = pcall(C_Spell.IsSpellUsable, tonumber(identifier) or identifier)
-			if ok and not isSecret(usable) and usable then return index, fraction, true end
+			if ok and not isSecret(usable) and usable then return index, fraction, true, displayFraction end
 		end
 	end
-	return 0, fraction
+	return 0, fraction, false, displayFraction
 end
 
 function addon:ShouldShow()
@@ -265,13 +269,17 @@ function addon:UpdateState()
 	if not visible and not previewVisible then return end
 	local powerType = self:GetPlayerPowerType()
 	local color = self:GetGlowColor(powerType)
+	local nativeFill = false
 	if visible then
-		local tier, fill, spellReady = self:GetBreakpoint(powerType)
+		local tier, fill, spellReady, displayFraction = self:GetBreakpoint(powerType)
 		self:SetGlowState(self.glow, self.db.direction, powerType, color, tier, self.db.opacity, fill, spellReady)
+		nativeFill = isSecret(displayFraction)
+		self:SetNativeResourceFill(nativeFill, displayFraction)
 	end
 	if previewVisible then
 		self:SetGlowState(self.preview, self.db.direction, powerType, color, self.preview.tier or 0, self.db.opacity)
 		local status = shown and "Glow is visible in the world" or "Hidden in the world by display rule"
+		if nativeFill then status = "Live resource fill. Automatic tier effects are restricted." end
 		if not prdReady then status = "Waiting for Personal Resource Display" end
 		if self.db.opacity == 0 then status = "Hidden at 0% opacity" end
 		self.previewStatus:SetText(status)
@@ -326,7 +334,9 @@ events:RegisterEvent("PLAYER_TARGET_CHANGED")
 events:RegisterEvent("UNIT_FACTION")
 events:RegisterEvent("UNIT_DISPLAYPOWER")
 events:RegisterUnitEvent("UNIT_POWER_FREQUENT", "player")
+events:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
 events:RegisterEvent("UNIT_MAXPOWER")
+events:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
 events:RegisterEvent("SPELL_UPDATE_USABLE")
 events:RegisterEvent("SPELLS_CHANGED")
 events:SetScript("OnEvent", function(_, event, unit)
