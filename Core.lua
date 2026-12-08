@@ -177,7 +177,7 @@ local function getPRDAnchor()
 	end
 	if not top then return end
 	local scale = displayScale / uiScale
-	return (left + width * 0.5) * scale, top - 4, width * scale + 12
+	return (left + width * 0.5) * scale, top, width * scale + 12
 end
 
 local function updatePRDPosition(addon)
@@ -269,16 +269,14 @@ function addon:UpdateState()
 	if not visible and not previewVisible then return end
 	local powerType = self:GetPlayerPowerType()
 	local color = self:GetGlowColor(powerType)
-	local nativeFill = false
 	if visible then
 		local tier, fill, spellReady, restricted = self:GetBreakpoint(powerType)
-		self:SetGlowState(self.glow, self.db.direction, powerType, color, tier, self.db.opacity, fill, spellReady)
-		nativeFill = self:SetNativeResourceGlow(restricted, powerType, tier)
+		self:SetGlowState(self.glow, self.db.direction, powerType, color, tier, self.db.opacity, fill, spellReady, self.db.pinToPRD)
+		self:SetNativeResourceGlow(restricted, powerType, tier)
 	end
 	if previewVisible then
-		self:SetGlowState(self.preview, self.db.direction, powerType, color, self.preview.tier or 0, self.db.opacity)
+		self:SetGlowState(self.preview, self.db.direction, powerType, color, self.preview.tier or 0, self.db.opacity, nil, nil, self.db.pinToPRD)
 		local status = shown and "Glow is visible in the world" or "Hidden in the world by display rule"
-		if nativeFill then status = "Live resource glow. Automatic burst timing is restricted." end
 		if not prdReady then status = "Waiting for Personal Resource Display" end
 		if self.db.opacity == 0 then status = "Hidden at 0% opacity" end
 		self.previewStatus:SetText(status)

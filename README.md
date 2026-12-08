@@ -16,11 +16,11 @@ Open **Esc > Options > AddOns > ResourceGlow**, or type `/rg`. Changes apply imm
 
 The highest active breakpoint sets the tier. The glow grows with the resource bar when a slot is empty, with a short glow at low resource. A ready spell can raise it to the height of its tier. Higher tiers ripple faster, emit more particles, and start with a larger rounded wave of light and two echoes.
 
-Energy sparks fan out from the source edge. Small Mana stars rise quickly and twinkle with a slight sway. Rage makes short lightning bolts flash and crawl over the glow. Other power types use their resource color at idle brightness.
+Energy sparks shoot out in a wide cone from near the center of the source edge. Small Mana stars rise quickly, drift outward with a slight sway, and flash in brief twinkles. Short Rage lightning bolts flash along paths that fan out from the center of the glow's base. Other power types use their resource color at idle brightness.
 
 ## Compatibility
 
-Built against the WoW Forever `1.60.1.71309` UI/API source, with interface version `16001` and modern `C_Spell` APIs. The interface number and API may change with client updates. When WoW restricts the resource percentage, the client blends the animated glow tiers directly. Automatic bursts require a readable percentage. Spell slots use the spell readiness that WoW exposes.
+Built against the WoW Forever `1.60.1.71309` UI/API source, with interface version `16001` and modern `C_Spell` APIs. The interface number and API may change with client updates. When WoW restricts the resource percentage, the client blends the animated tiers and controls which waves are visible. Spell slots use the spell readiness that WoW exposes.
 
 ## Install
 

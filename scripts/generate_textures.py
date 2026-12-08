@@ -18,16 +18,25 @@ GLOW_MOTION = (
     (0.145, 0.41, 0.035),
 )
 
-BOLT_COLUMNS, BOLT_ROWS, BOLT_SIZE = 4, 2, 64
+BOLT_COLUMNS, BOLT_ROWS, BOLT_SIZE = 4, 4, 64
+# The first eight sparks lean left. The last eight are drawn with the opposite lean.
 BOLTS: tuple[tuple[Point, ...], ...] = (
-    ((0.51, 0.10), (0.04, 0.31), (0.18, 0.57), (-0.59, 0.90)),
-    ((-0.52, 0.10), (0.25, 0.36), (-0.15, 0.55), (0.37, 0.71), (0.63, 0.88)),
-    ((-0.62, 0.13), (-0.33, 0.37), (-0.42, 0.57), (0.31, 0.67), (0.56, 0.89)),
-    ((0.56, 0.12), (0.18, 0.26), (0.46, 0.47), (-0.16, 0.58), (-0.51, 0.88)),
-    ((0.36, 0.09), (0.09, 0.44), (-0.51, 0.55), (-0.32, 0.91)),
-    ((-0.46, 0.13), (-0.05, 0.28), (-0.28, 0.49), (0.53, 0.68), (0.43, 0.88)),
-    ((0.44, 0.10), (-0.20, 0.37), (0.12, 0.55), (-0.09, 0.73), (-0.62, 0.91)),
-    ((-0.54, 0.12), (0.12, 0.25), (0.03, 0.51), (0.48, 0.57), (0.38, 0.88)),
+    ((0.32, 0.16), (0.43, 0.31), (-0.16, 0.40), (0.02, 0.57), (-0.46, 0.82)),
+    ((0.36, 0.12), (0.16, 0.29), (0.29, 0.43), (-0.37, 0.49), (-0.32, 0.67), (-0.48, 0.85)),
+    ((0.44, 0.18), (0.07, 0.28), (0.34, 0.53), (-0.47, 0.71), (-0.37, 0.83)),
+    ((0.42, 0.13), (-0.08, 0.30), (0.23, 0.42), (0.18, 0.55), (-0.40, 0.65), (-0.46, 0.86)),
+    ((0.56, 0.17), (0.24, 0.34), (0.32, 0.50), (-0.19, 0.52), (-0.60, 0.81)),
+    ((0.48, 0.14), (0.24, 0.24), (0.38, 0.40), (-0.34, 0.61), (-0.26, 0.71), (-0.57, 0.85)),
+    ((0.53, 0.12), (0.57, 0.32), (0.00, 0.38), (0.02, 0.55), (-0.47, 0.57), (-0.57, 0.84)),
+    ((0.55, 0.16), (0.10, 0.32), (0.24, 0.51), (-0.12, 0.61), (-0.48, 0.63), (-0.60, 0.83)),
+    ((-0.36, 0.14), (-0.21, 0.38), (0.19, 0.42), (0.02, 0.66), (0.39, 0.82)),
+    ((-0.42, 0.16), (-0.49, 0.28), (-0.09, 0.37), (-0.16, 0.51), (0.33, 0.61), (0.46, 0.87)),
+    ((-0.41, 0.12), (-0.03, 0.28), (-0.37, 0.37), (0.38, 0.59), (0.45, 0.85)),
+    ((-0.46, 0.17), (-0.13, 0.27), (-0.23, 0.41), (0.18, 0.47), (0.06, 0.69), (0.45, 0.83)),
+    ((-0.53, 0.15), (-0.36, 0.31), (0.11, 0.34), (-0.05, 0.56), (0.38, 0.65), (0.48, 0.83)),
+    ((-0.54, 0.12), (-0.58, 0.29), (0.06, 0.40), (0.03, 0.65), (0.61, 0.86)),
+    ((-0.59, 0.17), (-0.16, 0.23), (-0.24, 0.42), (0.29, 0.49), (0.21, 0.65), (0.55, 0.83)),
+    ((-0.55, 0.13), (-0.38, 0.41), (0.20, 0.47), (0.12, 0.60), (0.57, 0.69), (0.52, 0.87)),
 )
 
 
@@ -37,17 +46,22 @@ def smoothstep(start: float, end: float, value: float) -> float:
 
 
 def glow_alpha(x: float, y: float, phase: float, tier: int) -> float:
-    """A feathered plume with a traveling crest and varying density."""
-    feather = max(0.0, 1.0 - x * x)
-    plume = 0.74 * feather ** (2.8 - y) + 0.26 * feather**1.5
+    """A tapered plume with a soft lip below the pinned base and room above the crest."""
+    base = 0.125
+    height = max(0.0, (y - base) / (1.0 - base))
+    taper = 1.0 - 0.59 * smoothstep(0.04, 0.93, height)
+    lean = 0.095 * math.sin(phase - height * 3.5) * smoothstep(0.07, 0.72, height)
+    distance = abs(x - lean) / taper
+    plume = max(0.0, 1.0 - distance * distance) ** 1.65
     wave_height, contrast, turbulence = GLOW_MOTION[tier]
     wave = wave_height * (math.sin(phase + x * 5.2) + 0.33 * math.sin(2.0 * phase - x * 8.1))
     wave += turbulence * math.sin(3.0 * phase + x * 13.0)
-    crest = y - wave * smoothstep(0.19, 0.72, y)
-    lift = smoothstep(0.0, 0.23, crest) * (1.0 - smoothstep(0.16, 1.0, crest))
-    bands = contrast * (math.sin(phase + x * 5.4 + y * 3.5) + 0.37 * math.sin(2.0 * phase - x * 8.2 + y * 7.0))
-    density = 1.0 + bands * smoothstep(0.15, 0.50, y)
-    edge = 1.0 - smoothstep(0.91, 1.0, y)
+    crest = height - wave * smoothstep(0.12, 0.66, height)
+    lift = smoothstep(0.0, base, y) * (1.0 - smoothstep(0.11, 0.94, crest))
+    bands = contrast * (math.sin(phase + x * 5.4 + height * 3.5)
+                        + 0.37 * math.sin(2.0 * phase - x * 8.2 + height * 7.0))
+    density = 0.84 + bands * smoothstep(0.08, 0.48, height)
+    edge = 1.0 - smoothstep(0.59, 0.93, height)
     return min(1.0, plume * lift * density * edge * (1.0 + 0.11 * tier))
 
 
@@ -96,12 +110,20 @@ def lightning_atlas_alpha(column: int, row: int) -> float:
     index = (BOLT_ROWS - 1 - tile_row) * BOLT_COLUMNS + tile_column
     x = 2.0 * x / (BOLT_SIZE - 1) - 1.0
     y = y / (BOLT_SIZE - 1)
-    distance = distance_to_path(x, y, BOLTS[index])
-    core = 0.93 * math.exp(-(distance / 0.015) ** 2)
-    halo = 0.27 * math.exp(-(distance / 0.041) ** 2) + 0.09 * math.exp(-(distance / 0.073) ** 2)
-    edge = smoothstep(0.0, 0.08, y) * (1.0 - smoothstep(0.91, 1.0, y))
-    edge *= 1.0 - smoothstep(0.74, 1.0, abs(x))
-    return min(1.0, core + halo) * edge
+    points = BOLTS[index]
+    distance = distance_to_path(x, y, points)
+    core = 0.97 * math.exp(-(distance / 0.019) ** 2)
+    halo = 0.32 * math.exp(-(distance / 0.041) ** 2)
+    branch = 0.0
+    if index in (1, 3, 5, 7, 8, 10, 11, 14):
+        fork = points[2]
+        side = 1 if index < 8 else -1
+        tip = (fork[0] + 0.33 * side, fork[1] + 0.20)
+        branch_distance = distance_to_path(x, y, (fork, (fork[0] + 0.20 * side, fork[1] + 0.055), tip))
+        branch = 0.48 * math.exp(-(branch_distance / 0.019) ** 2) * (1.0 - smoothstep(fork[1], tip[1], y))
+    edge = smoothstep(0.0, 0.26, y) * (1.0 - smoothstep(0.68, 0.95, y))
+    edge *= 1.0 - smoothstep(0.80, 1.0, abs(x))
+    return min(1.0, max(core, branch) + halo) * edge
 
 
 def wave_alpha(x: float, y: float) -> float:

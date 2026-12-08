@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.4.3
+
+- The glow tapers, fades before its tip, and sits flush on the Personal Resource Display when pointing up.
+- Rage has fewer lightning flashes that fan out from the center. Smaller Mana stars drift outward and twinkle more sharply.
+- Energy sparks launch from near the center and spread into a wider cone.
+- bugfix: Empty breakpoints send out a wave when power rises through 33%, 66%, or 100%, including when the client restricts power values.
+
 ## 0.4.2
 
 - bugfix: The live glow uses its animated gradients and particles when WoW restricts the resource percentage.
