@@ -38,6 +38,7 @@ local waveDuration, waveSpacing = 0.48, 0.085
 local burstFlash = { 0.12, 0.18, 0.24 }
 local burstSampleInterval = 0.05
 local fullPowerReach = 1.28
+local heartbeatPeriod, heartbeatDuration, heartbeatGap = 1.15, 0.34, 0.16
 
 local function lightTexture(frame, layer, file, blend)
 	local texture = frame:CreateTexture(nil, layer)
@@ -280,7 +281,7 @@ local function clearMotes(motes)
 end
 
 local function createMotes(parent, count, fullPower)
-	local motes = { spawnDelay = 0, intervalScale = fullPower and 2 or 1, fullPower = fullPower }
+	local motes = { spawnDelay = 0, intervalScale = fullPower and 0.8 or 1, fullPower = fullPower }
 	for index = 1, count do
 		motes[index] = { texture = lightTexture(parent, "ARTWORK", "Ember.tga"), fullPower = fullPower }
 	end
@@ -317,26 +318,50 @@ local function startTierBurst(frame, tier)
 	frame.burstTier, frame.burstStart = tier, frame.time
 end
 
+local function drawWave(texture, age, frame, direction, across, along, scale, brightness)
+	if age <= 0 or age >= 1 then
+		texture:SetAlpha(0)
+		return
+	end
+	local expansion = 1 - (1 - age) ^ 2.4
+	local reach = along * scale
+	local width = across * 0.98 * scale * (0.30 + 0.70 * expansion)
+	local length = reach * (0.19 + 0.65 * expansion)
+	local lift = reach * 0.16 * expansion
+	local position = ((length - along) * 0.5 + lift) * direction.sign
+	local fade = math.max(0, (age - 0.28) / 0.72)
+	place(texture, frame, direction, 0, position, width, length)
+	texture:SetAlpha(brightness * math.min(1, age * 22) * (1 - fade * fade))
+end
+
 local function drawWaves(waves, tier, elapsed, frame, direction, across, along)
 	for index = 1, tier + 1 do
 		local age = (elapsed - (index - 1) * waveSpacing) / waveDuration
-		local texture = waves[index]
-		if age > 0 and age < 1 then
-			local echo = index == tier + 1
-			local scale = echo and 0.90 or 1
-			local expansion = 1 - (1 - age) ^ 2.4
-			local reach = along * scale
-			local width = across * 0.98 * scale * (0.30 + 0.70 * expansion)
-			local length = reach * (0.19 + 0.65 * expansion)
-			local lift = reach * 0.16 * expansion
-			local position = ((length - along) * 0.5 + lift) * direction.sign
-			local fade = math.max(0, (age - 0.28) / 0.72)
-			place(texture, frame, direction, 0, position, width, length)
-			texture:SetAlpha((echo and 0.10 or 1) * math.min(1, age * 22) * (1 - fade * fade))
-		else
-			texture:SetAlpha(0)
-		end
+		local echo = index == tier + 1
+		drawWave(waves[index], age, frame, direction, across, along, echo and 0.90 or 1, echo and 0.10 or 1)
 	end
+end
+
+local function setHeartbeat(frame, active)
+	if active then
+		if not frame.heartbeatWaves then
+			frame.heartbeatWaves = {
+				lightTexture(frame.fullPowerLayer, "OVERLAY", "Wave.tga"),
+				lightTexture(frame.fullPowerLayer, "OVERLAY", "Wave.tga"),
+			}
+			styleWaves(frame.heartbeatWaves, frame.direction.coords, unpack(frame.color))
+		end
+		frame.heartbeatStart = frame.heartbeatStart or frame.time
+	elseif frame.heartbeatStart then
+		frame.heartbeatStart = nil
+		for _, texture in ipairs(frame.heartbeatWaves) do texture:SetAlpha(0) end
+	end
+end
+
+local function animateHeartbeat(frame, direction, across, along)
+	local phase = (frame.time - frame.heartbeatStart) % heartbeatPeriod
+	drawWave(frame.heartbeatWaves[1], phase / heartbeatDuration, frame, direction, across, along, 0.90, 0.22)
+	drawWave(frame.heartbeatWaves[2], (phase - heartbeatGap) / heartbeatDuration, frame, direction, across, along, 0.80, 0.12)
 end
 
 local function animateTierBurst(frame, direction, across, along)
@@ -442,6 +467,7 @@ local function animate(frame, elapsed)
 		end
 	end
 	if frame.burstStart then animateTierBurst(frame, direction, across, along) end
+	if frame.heartbeatStart then animateHeartbeat(frame, direction, across, along) end
 end
 
 local function createVisual(parent)
@@ -475,6 +501,7 @@ local function createVisual(parent)
 	frame:SetScript("OnSizeChanged", function(self) animate(self, 0) end)
 	frame:SetScript("OnHide", function(self)
 		clearTierBurst(self)
+		setHeartbeat(self, false)
 		clearMotes(self.motes)
 		if self.fullPowerMotes then clearMotes(self.fullPowerMotes) end
 		if self.nativeGlowActive then
@@ -518,16 +545,16 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	local styleChanged = frame.style ~= style
 	local newMotes = tier == 3 and not frame.fullPowerMotes
 	if newMotes then
-		frame.fullPowerMoteLayer = CreateFrame("Frame", nil, frame.layers)
-		frame.fullPowerMoteLayer:SetAllPoints()
-		frame.fullPowerMotes = createMotes(frame.fullPowerMoteLayer, 12, true)
+		frame.fullPowerLayer = CreateFrame("Frame", nil, frame.layers)
+		frame.fullPowerLayer:SetAllPoints()
+		frame.fullPowerMotes = createMotes(frame.fullPowerLayer, 24, true)
 	end
 	if styleChanged then
 		clearMotes(frame.motes)
 		if frame.fullPowerMotes then clearMotes(frame.fullPowerMotes) end
 	end
 	if frame.fullPowerMotes and (previousTier ~= tier or styleChanged) then
-		frame.fullPowerMoteLayer:SetShown(tier == 3)
+		frame.fullPowerLayer:SetShown(tier == 3)
 		if tier == 3 then
 			frame.fullPowerMotes.spawnDelay = tiers[3].interval / style.speed
 		else
@@ -555,7 +582,16 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 		styleMotes(frame.fullPowerMotes, orientation, style, styleChanged or newMotes, color)
 	end
 	styleWaves(frame.waves, orientation.coords, r, g, b)
+	if frame.heartbeatWaves then styleWaves(frame.heartbeatWaves, orientation.coords, r, g, b) end
 	animate(frame, 0)
+end
+
+function addon:SetCombatHeartbeat(inCombat)
+	local frame = self.glow
+	setHeartbeat(frame, inCombat and not frame.nativeGlowActive and frame.currentTier == 3)
+	if frame.nativeGlow then
+		setHeartbeat(frame.nativeGlow.tracks[3].visual, inCombat and frame.nativeGlowActive)
+	end
 end
 
 function addon:UpdateResourceBursts(powerType, fraction, thresholds)
@@ -688,8 +724,8 @@ function addon:SetNativeResourceGlow(restricted, powerType, thresholds)
 		track.blend:SetAlpha(alpha)
 		track.blend:Show()
 	end
-	-- Only the full-power particles use a step. The regular glow still blends continuously between tiers.
-	local fullPowerLayer = root.tracks[3].visual.fullPowerMoteLayer
+	-- Gate the full-power effects while the regular glow blends continuously between tiers.
+	local fullPowerLayer = root.tracks[3].visual.fullPowerLayer
 	local ok, alpha = false, nil
 	if root.fullPowerCurve then ok, alpha = pcall(UnitPowerPercent, "player", powerType, false, root.fullPowerCurve) end
 	if ok then fullPowerLayer:SetAlpha(alpha) else fullPowerLayer:SetAlpha(0) end

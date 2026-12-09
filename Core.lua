@@ -320,6 +320,7 @@ function addon:UpdateState()
 		self:SetGlowState(self.glow, self.db.direction, powerType, color, tier, self.db.opacity, fraction or 0, shape)
 		self:UpdateResourceBursts(powerType, fraction, thresholds)
 		self:SetNativeResourceGlow(restricted, powerType, thresholds)
+		self:SetCombatHeartbeat(InCombatLockdown())
 	end
 	if previewVisible then
 		local tier = self.preview.tier or 0

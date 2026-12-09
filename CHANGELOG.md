@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.16
+
+- Full power has more particles and a faint heartbeat arc during combat.
+
 ## 0.4.15
 
 - At 100% power, extra particles spawn about half as often as the regular ones and are larger, brighter, and travel farther.

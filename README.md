@@ -19,6 +19,8 @@ Glow height, brightness, and particle activity follow your resource percentage, 
 
 Energy sparks shoot out in a wide cone from near the center of the source edge. Small Mana stars rise quickly, drift outward with a slight sway, and flash in brief twinkles. Short Rage lightning bolts flash along paths that fan out from the center of the glow's base.
 
+At 100% power, the glow emits extra particles. In combat, a faint double pulse continues until you spend power or leave combat.
+
 ## Compatibility
 
 Built against the WoW Forever `1.60.1.71309` UI/API source, with interface version `16001` and modern `C_Spell` APIs. The interface number and API may change with client updates. When WoW restricts the resource percentage, the client blends the animated tiers and controls which waves are visible. A spell-cost burst requires a readable cost and maximum resource for the selected power type.
