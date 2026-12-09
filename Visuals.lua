@@ -11,7 +11,7 @@ local directions = {
 
 local styles = {
 	[0] = { file = "Star.tga", speed = 0.82, rise = 1.5, size = 0.59, wobble = 0.027, twinkle = true },
-	[1] = { file = "Lightning.tga", speed = 1.42, density = 0.54, bolt = true },
+	[1] = { file = "Lightning.tga", speed = 1.42, density = 0.69, bolt = true },
 	[3] = { file = "Ember.tga", speed = 1.0, rise = 1.25, size = 0.50, wobble = 0.006, fan = math.rad(55) },
 }
 local defaultStyle = { file = "Ember.tga", speed = 1.0, rise = 1.0, size = 1.0, wobble = 0.006, fan = math.rad(43) }
@@ -39,6 +39,8 @@ local burstFlash = { 0.12, 0.18, 0.24 }
 local burstSampleInterval = 0.05
 local fullPowerReach = 1.28
 local heartbeatPeriod, heartbeatDuration, heartbeatGap = 1.15, 0.34, 0.16
+-- The atlas has one original and one alternate stroke at each of these angles on each side.
+local boltAngles = { 18, 29, 41, 53, 64, 71, 78, 82 }
 
 local function lightTexture(frame, layer, file, blend)
 	local texture = frame:CreateTexture(nil, layer)
@@ -79,7 +81,7 @@ local function setGlowCell(frame, texture, cell, reflected)
 end
 
 local function setBoltCell(mote, direction)
-	setAtlasCell(mote.texture, direction.coords, mote.variant or 0, 4, 4, 64, 0)
+	setAtlasCell(mote.texture, direction.coords, mote.variant or 0, 8, 4, 64, 0)
 end
 
 local function random(frame)
@@ -145,15 +147,11 @@ local function spawnMote(frame, tier, style, motes)
 				if random(frame) < 0.26 then mote.life = mote.life + 0.028 + random(frame) * 0.022 end
 				mote.height = random(frame) ^ 1.8 * 0.88
 				mote.variant = math.floor(random(frame) * 16)
-				local angle = math.rad(25 + (mote.variant % 8) * 5)
-				mote.slope = math.tan(angle) * (mote.variant < 8 and -1 or 1)
-				mote.restrikeVariant = nil
-				if random(frame) < 0.38 then
-					local bank = math.floor(mote.variant / 8) * 8
-					mote.restrikeVariant = bank + (mote.variant - bank + 1 + math.floor(random(frame) * 7)) % 8
-				end
-				mote.size = 6 + random(frame) ^ 1.32 * 27
-				mote.aspect = 0.39 + random(frame) * 0.16
+				local angle = math.rad(boltAngles[mote.variant % 8 + 1])
+				mote.boltAcross, mote.boltAlong = math.sin(angle), math.cos(angle)
+				mote.boltSide = mote.variant < 8 and -1 or 1
+				mote.restrikeVariant = random(frame) < 0.38 and mote.variant + 16 or nil
+				mote.size = 8 + random(frame) ^ 1.32 * 34
 				mote.drift = 2 + random(frame) * 3
 				setBoltCell(mote, frame.direction)
 			else
@@ -187,14 +185,18 @@ end
 local function drawBolt(frame, mote, direction, tier, progress, sizeScale, across, along)
 	local reachScale = mote.fullPower and fullPowerReach or 1
 	local span = along * math.min(mote.reach, frame.fill) * 0.91 * reachScale
-	local length = math.min(mote.size * sizeScale, span * 0.75)
-	local width = length * mote.aspect
-	local drift = math.min(mote.drift, span - length)
+	local sideways, forward = mote.boltAcross, mote.boltAlong
+	-- Limit the travel distance along the ray so wide bolts keep their angle near the edges.
+	local acrossExtent, alongExtent = 0.44 * sideways + 0.16 * forward, 0.44 * forward + 0.16 * sideways
+	local size = math.min(mote.size * sizeScale, span / (2 * alongExtent), across * 0.48 / acrossExtent)
+	local halfAcross, halfAlong = size * acrossExtent, size * alongExtent
+	local far = math.max(0, math.min((span - halfAlong) / forward, (across * 0.48 - halfAcross) / sideways))
+	local near = math.min(halfAlong / forward, far)
+	local drift = math.min(mote.drift, far - near)
+	local distance = near + (far - near - drift) * mote.height + drift * progress
 	local crossSign = direction.vertical and direction.sign or -direction.sign
-	local start = length * 0.5 + (span - length - drift) * mote.height
-	local rise = start + drift * progress
-	local slope = math.min(math.abs(mote.slope), (across - width) * 0.48 / (start + drift))
-	local cross = rise * slope * (mote.slope < 0 and -1 or 1) * crossSign
+	local cross = distance * sideways * mote.boltSide * crossSign
+	local rise = distance * forward
 	if mote.restrikeVariant and progress >= 0.36 then
 		mote.variant, mote.restrikeVariant = mote.restrikeVariant, nil
 		setBoltCell(mote, direction)
@@ -207,8 +209,8 @@ local function drawBolt(frame, mote, direction, tier, progress, sizeScale, acros
 	elseif progress >= 0.27 then
 		flash = 0.06
 	end
-	place(mote.texture, frame, direction, cross, (rise - along * 0.5) * direction.sign, width, length)
-	local brightness = mote.fullPower and 1.48 or 1.28
+	place(mote.texture, frame, direction, cross, (rise - along * 0.5) * direction.sign, size, size)
+	local brightness = mote.fullPower and 1.56 or 1.36
 	mote.texture:SetAlpha(math.min(1, tier.moteAlpha * mote.brightness * brightness * flash))
 end
 
@@ -594,6 +596,42 @@ function addon:SetCombatHeartbeat(inCombat)
 	end
 end
 
+function addon:SetResourceNumber(frame, amount, format, color)
+	local text = frame.resourceNumber
+	-- Type checks are safe, even when the number itself is restricted.
+	if type(amount) ~= "number" then
+		if text then text:Hide() end
+		return
+	end
+	if not text then
+		local layer = CreateFrame("Frame", nil, frame)
+		layer:SetAllPoints()
+		layer:SetFrameLevel(frame.waveLayer:GetFrameLevel() + 1)
+		text = layer:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		text:SetPoint("CENTER")
+		text:SetShadowOffset(1, -1)
+		frame.resourceNumber = text
+	end
+	local db = self.db
+	if frame.resourceNumberFont ~= db.resourceNumberFont or frame.resourceNumberSize ~= db.resourceNumberSize then
+		local path = self.resourceNumberFontPaths[db.resourceNumberFont]
+		if text:SetFont(path, db.resourceNumberSize, "") == false then
+			text:SetFont(STANDARD_TEXT_FONT or self.resourceNumberFontPaths.FRIZ, db.resourceNumberSize, "")
+		end
+		frame.resourceNumberFont, frame.resourceNumberSize = db.resourceNumberFont, db.resourceNumberSize
+	end
+	if frame.resourceNumberShadow ~= db.resourceNumberShadow then
+		text:SetShadowColor(0, 0, 0, db.resourceNumberShadow and 0.95 or 0)
+		frame.resourceNumberShadow = db.resourceNumberShadow
+	end
+	local r, g, b = unpack(color)
+	text:SetTextColor(0.54 + 0.46 * r, 0.54 + 0.46 * g, 0.54 + 0.46 * b)
+	text:SetAlpha(db.opacity)
+	-- Let the game's font string render a protected number without reading it from Lua.
+	text:SetFormattedText(format, amount)
+	text:Show()
+end
+
 function addon:UpdateResourceBursts(powerType, fraction, thresholds)
 	local frame = self.glow
 	if not thresholds or frame.burstPowerType ~= powerType or not fraction then
@@ -815,6 +853,7 @@ function addon:CreateGlowPreview(holder)
 			frame:SetTier(((frame.tier or 0) + steps) % 4)
 			self:SetGlowState(frame, self.db.direction, frame.powerType, frame.color, frame.tier, frame.opacity,
 				frame.fraction, self:GetGlowShape())
+			self:UpdateResourceNumber(frame, frame.powerType, frame.color, frame.fraction, true)
 		end
 	end)
 	self.preview = preview

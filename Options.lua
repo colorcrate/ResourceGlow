@@ -46,7 +46,7 @@ local function dropdown(parent, width, x, y, defaultText)
 	return control
 end
 
-local function settingDropdown(panel, key, choices, width, x, y, name, getValue)
+local function settingDropdown(panel, key, choices, width, x, y, name, getValue, onChange)
 	local control = dropdown(panel, width, x, y, name)
 	getValue = getValue or function() return addon.db[key] end
 	control:SetupMenu(function(_, menu)
@@ -54,6 +54,7 @@ local function settingDropdown(panel, key, choices, width, x, y, name, getValue)
 			local value = choice[1]
 			menu:CreateRadio(choice[2], function() return getValue() == value end, function()
 				addon.db[key] = value
+				if onChange then onChange() end
 				addon:UpdateState()
 			end)
 		end
@@ -246,6 +247,57 @@ local function createAppearance(panel)
 	end
 end
 
+local function createResourceNumberOptions(panel)
+	label(panel, "Resource number", 374, -285, "GameFontNormalLarge")
+	local enabled = checkbox(panel, "Show resource number", 372, -304, 151, function(self)
+		addon.db.showResourceNumber = self:GetChecked() == true
+		addon:UpdateState()
+	end)
+	local sign = checkbox(panel, "Show % sign", 372, -370, 85, function(self)
+		addon.db.resourceNumberPercentSign = self:GetChecked() == true
+		addon:UpdateState()
+	end)
+	local function refreshSign()
+		sign:SetChecked(addon.db.resourceNumberPercentSign)
+		sign:SetEnabled(addon.db.resourceNumberFormat == "PERCENT")
+	end
+	label(panel, "Format", 374, -345)
+	local format = settingDropdown(panel, "resourceNumberFormat", addon.resourceNumberFormats, 139, 456, -339,
+		"Select format", nil, refreshSign)
+	label(panel, "Typeface", 374, -412)
+	local font = settingDropdown(panel, "resourceNumberFont", addon.resourceNumberFonts, 139, 456, -406, "Select typeface")
+	label(panel, "Size", 374, -445)
+	local size = input(panel, 52, 456, -439)
+	size:SetNumeric(true)
+	size:SetMaxLetters(2)
+	size:SetScript("OnTextChanged", function(self, userInput)
+		if not userInput then return end
+		local value = tonumber(self:GetText())
+		if value and value == addon:ClampResourceNumberSize(value) then
+			addon.db.resourceNumberSize = value
+			addon:UpdateState()
+		end
+	end)
+	size:SetScript("OnEditFocusLost", function(self)
+		local value = tonumber(self:GetText()) or addon.db.resourceNumberSize
+		addon.db.resourceNumberSize = addon:ClampResourceNumberSize(value)
+		self:SetText(tostring(addon.db.resourceNumberSize))
+		addon:UpdateState()
+	end)
+	local shadow = checkbox(panel, "Drop shadow", 372, -465, 100, function(self)
+		addon.db.resourceNumberShadow = self:GetChecked() == true
+		addon:UpdateState()
+	end)
+	return function()
+		enabled:SetChecked(addon.db.showResourceNumber)
+		format:GenerateMenu()
+		refreshSign()
+		font:GenerateMenu()
+		size:SetText(tostring(addon.db.resourceNumberSize))
+		shadow:SetChecked(addon.db.resourceNumberShadow)
+	end
+end
+
 local function createPosition(panel)
 	label(panel, "Position", 16, -268, "GameFontNormalLarge")
 	local pin = checkbox(panel, "Pin to top of Personal Resource Display", 14, -288, 250, function(self)
@@ -406,10 +458,12 @@ function addon:CreateOptions()
 	local panel = CreateFrame("Frame", nil, UIParent)
 	panel:Hide()
 	local refreshAppearance = createAppearance(panel)
+	local refreshResourceNumber = createResourceNumberOptions(panel)
 	local refreshPosition = createPosition(panel)
 	local refreshBreakpoints = createBreakpoints(panel)
 	function self:RefreshOptions()
 		refreshAppearance()
+		refreshResourceNumber()
 		refreshPosition()
 		refreshBreakpoints()
 	end

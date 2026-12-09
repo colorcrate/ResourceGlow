@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.4.18
+
+- Rage bolts are larger and more frequent at every level. Some shoot almost sideways.
+- Added an optional centered resource number with percent or value formats, a percent sign toggle, typeface, size, and drop shadow.
+
 ## 0.4.17
 
 - Added a 90% preview button for comparing near-full power with 100%.

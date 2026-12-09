@@ -4,6 +4,14 @@ addon.energyPower = 3
 addon.powers = { { addon.energyPower, "Energy" }, { 0, "Mana" }, { 1, "Rage" } }
 addon.directions = { { "UP", "Up" }, { "DOWN", "Down" }, { "LEFT", "Left" }, { "RIGHT", "Right" } }
 addon.glowShapes = { { "FLAT", "Flat base" }, { "NATURAL", "Natural" } }
+addon.resourceNumberFormats = { { "PERCENT", "Percent" }, { "VALUE", "Value" } }
+addon.resourceNumberFonts = {
+	{ "ARIAL", "Arial Narrow", "Fonts\\ARIALN.TTF" },
+	{ "FRIZ", "Friz Quadrata", "Fonts\\FRIZQT__.TTF" },
+	{ "MORPHEUS", "Morpheus", "Fonts\\MORPHEUS.TTF" },
+}
+addon.resourceNumberFontPaths = {}
+for _, font in ipairs(addon.resourceNumberFonts) do addon.resourceNumberFontPaths[font[1]] = font[3] end
 addon.displayModes = {
 	{ "ANY", "In combat or with an attackable target" },
 	{ "ALL", "In combat with an attackable target" },
@@ -27,6 +35,12 @@ local defaults = {
 	opacity = 1,
 	pinToPRD = true,
 	burstsEnabled = true,
+	showResourceNumber = false,
+	resourceNumberFormat = "PERCENT",
+	resourceNumberPercentSign = true,
+	resourceNumberFont = "FRIZ",
+	resourceNumberSize = 22,
+	resourceNumberShadow = true,
 }
 local anchorPoints = {
 	TOPLEFT = true, TOP = true, TOPRIGHT = true,
@@ -51,6 +65,10 @@ local powerColors = {
 
 function addon:ClampSize(axis, size)
 	return math.max(self.minSize, math.min(self.maxSize[axis], math.floor(size + 0.5)))
+end
+
+function addon:ClampResourceNumberSize(size)
+	return math.max(8, math.min(72, math.floor(size + 0.5)))
 end
 
 function addon:GetSizeSetting(axis)
@@ -91,6 +109,9 @@ local function normalizeSettings(saved)
 	settings.direction = validChoice(addon.directions, settings.direction) or defaults.direction
 	settings.displayMode = validChoice(addon.displayModes, settings.displayMode) or defaults.displayMode
 	settings.glowShape = validChoice(addon.glowShapes, saved.glowShape)
+	settings.resourceNumberFormat = validChoice(addon.resourceNumberFormats, settings.resourceNumberFormat) or defaults.resourceNumberFormat
+	settings.resourceNumberFont = validChoice(addon.resourceNumberFonts, settings.resourceNumberFont) or defaults.resourceNumberFont
+	settings.resourceNumberSize = addon:ClampResourceNumberSize(settings.resourceNumberSize)
 	for _, power in ipairs(addon.powers) do
 		local id = power[1]
 		-- The original breakpoint list applied to every resource.
@@ -297,6 +318,31 @@ function addon:ShouldShow()
 	return not isSecret(attackable) and not not attackable
 end
 
+function addon:UpdateResourceNumber(frame, powerType, color, fraction, preview)
+	local db = self.db
+	if not db.showResourceNumber then
+		self:SetResourceNumber(frame)
+		return
+	end
+	local percent = db.resourceNumberFormat == "PERCENT"
+	local amount
+	if percent then
+		if fraction then
+			amount = fraction * 100
+		elseif UnitPowerPercent and CurveConstants and CurveConstants.ScaleTo100 then
+			local ok, result = pcall(UnitPowerPercent, "player", powerType, false, CurveConstants.ScaleTo100)
+			if ok then amount = result end
+		end
+	elseif preview then
+		local maximum = UnitPowerMax("player", powerType)
+		if not readableNumber(maximum) or maximum <= 0 then maximum = 100 end
+		amount = math.floor(fraction * maximum + 0.5)
+	else
+		amount = UnitPower("player", powerType)
+	end
+	self:SetResourceNumber(frame, amount, percent and db.resourceNumberPercentSign and "%d%%" or "%d", color)
+end
+
 function addon:UpdateState()
 	if not self.db or not self.glow then
 		return
@@ -321,11 +367,13 @@ function addon:UpdateState()
 		self:UpdateResourceBursts(powerType, fraction, thresholds)
 		self:SetNativeResourceGlow(restricted, powerType, thresholds)
 		self:SetCombatHeartbeat(InCombatLockdown())
+		self:UpdateResourceNumber(self.glow, powerType, color, fraction)
 	end
 	if previewVisible then
 		local tier = self.preview.tier or 0
 		local fraction = self.preview.fraction or self.powerThresholds[tier]
 		self:SetGlowState(self.preview, self.db.direction, powerType, color, tier, self.db.opacity, fraction, shape)
+		self:UpdateResourceNumber(self.preview, powerType, color, fraction, true)
 		local status = shown and "Glow is visible in the world" or "Hidden in the world by display rule"
 		if not prdReady then status = "Waiting for Personal Resource Display" end
 		if self.db.opacity == 0 then status = "Hidden at 0% opacity" end

@@ -6,6 +6,7 @@ from __future__ import annotations
 import math
 import struct
 from collections.abc import Callable
+from functools import lru_cache
 from pathlib import Path
 
 MEDIA = Path(__file__).resolve().parents[1] / "Media"
@@ -18,7 +19,8 @@ GLOW_MOTION = (
     (0.145, 0.41, 0.035),
 )
 
-BOLT_COLUMNS, BOLT_ROWS, BOLT_SIZE = 4, 4, 64
+BOLT_COLUMNS, BOLT_ROWS, BOLT_SIZE = 8, 4, 64
+BOLT_ANGLES = (18, 29, 41, 53, 64, 71, 78, 82)
 # The first eight sparks lean left. The last eight are drawn with the opposite lean.
 BOLTS: tuple[tuple[Point, ...], ...] = (
     ((0.32, 0.16), (0.43, 0.31), (-0.16, 0.40), (0.02, 0.57), (-0.46, 0.82)),
@@ -114,12 +116,32 @@ def distance_to_path(x: float, y: float, points: tuple[Point, ...]) -> float:
     return closest
 
 
+@lru_cache(maxsize=None)
+def bolt_pose(cell: int) -> tuple[int, float, float, float, float]:
+    primary = cell % len(BOLTS)
+    bank, angle_index = divmod(primary, len(BOLT_ANGLES))
+    # The second flash changes the stroke at the same angle.
+    alternate = (angle_index + 3) % len(BOLT_ANGLES)
+    index = primary if cell < len(BOLTS) else bank * len(BOLT_ANGLES) + alternate
+    start, tip = BOLTS[index][0], BOLTS[index][-1]
+    dx, dy = (tip[0] - start[0]) * 0.34, tip[1] - start[1]
+    angle = math.radians(BOLT_ANGLES[angle_index]) * (1 if bank else -1)
+    rotation = angle - math.atan2(dx, dy)
+    scale = math.hypot(dx, dy) / 0.74
+    center_x = (start[0] + tip[0]) * 0.17
+    center_y = (start[1] + tip[1]) * 0.5
+    return index, math.cos(rotation) * scale, math.sin(rotation) * scale, center_x, center_y
+
+
 def lightning_atlas_alpha(column: int, row: int) -> float:
-    tile_row, y = divmod(row, BOLT_SIZE)
-    tile_column, x = divmod(column, BOLT_SIZE)
-    index = (BOLT_ROWS - 1 - tile_row) * BOLT_COLUMNS + tile_column
-    x = 2.0 * x / (BOLT_SIZE - 1) - 1.0
-    y = y / (BOLT_SIZE - 1)
+    tile_row, pixel_y = divmod(row, BOLT_SIZE)
+    tile_column, pixel_x = divmod(column, BOLT_SIZE)
+    cell = (BOLT_ROWS - 1 - tile_row) * BOLT_COLUMNS + tile_column
+    index, cosine, sine, center_x, center_y = bolt_pose(cell)
+    px = pixel_x / (BOLT_SIZE - 1) - 0.5
+    py = pixel_y / (BOLT_SIZE - 1) - 0.5
+    x = (center_x + cosine * px - sine * py) / 0.34
+    y = center_y + sine * px + cosine * py
     points = BOLTS[index]
     distance = distance_to_path(x, y, points)
     core = 0.97 * math.exp(-(distance / 0.019) ** 2)
@@ -133,7 +155,8 @@ def lightning_atlas_alpha(column: int, row: int) -> float:
         branch = 0.48 * math.exp(-(branch_distance / 0.019) ** 2) * (1.0 - smoothstep(fork[1], tip[1], y))
     edge = smoothstep(0.0, 0.26, y) * (1.0 - smoothstep(0.68, 0.95, y))
     edge *= 1.0 - smoothstep(0.80, 1.0, abs(x))
-    return min(1.0, max(core, branch) + halo) * edge
+    border = 1.0 - smoothstep(0.45, 0.5, max(abs(px), abs(py)))
+    return min(1.0, max(core, branch) + halo) * edge * border
 
 
 def wave_alpha(x: float, y: float) -> float:
