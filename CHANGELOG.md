@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.21
+
+- Added a blue arc icon beside ResourceGlow in the AddOns menu and settings sidebar.
+
 ## 0.4.20
 
 - Energy, Mana, and Rage bursts send out a small spray of varied sparkles along with their arcs.
