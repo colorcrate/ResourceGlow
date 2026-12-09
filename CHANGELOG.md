@@ -1,5 +1,10 @@
 # Release notes
 
+## 0.4.19
+
+- The resource number sits lower in the glow and just above the bar when pinned. Its tint is closer to the glow color, with a little transparency.
+- The extra Rage bolts at full power are slightly smaller.
+
 ## 0.4.18
 
 - Rage bolts are larger and more frequent at every level. Some shoot almost sideways.

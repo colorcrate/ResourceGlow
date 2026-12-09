@@ -169,7 +169,7 @@ local function spawnMote(frame, tier, style, motes)
 			end
 			if mote.fullPower then
 				mote.brightness = 0.35 + mote.brightness * 0.65
-				mote.size = mote.size * (style.bolt and 1.25 or 1.34)
+				mote.size = mote.size * (style.bolt and 1.15 or 1.34)
 				if style.bolt then
 					mote.height = 0.13 + mote.height * 0.95
 					mote.drift = mote.drift * 1.35
@@ -472,6 +472,17 @@ local function animate(frame, elapsed)
 	if frame.heartbeatStart then animateHeartbeat(frame, direction, across, along) end
 end
 
+local function positionResourceNumber(frame)
+	local text = frame.resourceNumber
+	text:ClearAllPoints()
+	if frame.resourceNumberPinned then
+		text:SetPoint("BOTTOM", frame, "BOTTOM", 0, 5)
+	else
+		local _, height = frame:GetSize()
+		text:SetPoint("CENTER", frame, "CENTER", 0, -height * 0.125)
+	end
+end
+
 local function createVisual(parent)
 	local frame = CreateFrame("Frame", nil, parent)
 	frame.randomState = math.random(1, 2147483646)
@@ -500,7 +511,10 @@ local function createVisual(parent)
 		frame.waves[index] = lightTexture(waveLayer, "OVERLAY", "Wave.tga")
 	end
 	frame:SetScript("OnUpdate", animate)
-	frame:SetScript("OnSizeChanged", function(self) animate(self, 0) end)
+	frame:SetScript("OnSizeChanged", function(self)
+		animate(self, 0)
+		if self.resourceNumber and not self.resourceNumberPinned then positionResourceNumber(self) end
+	end)
 	frame:SetScript("OnHide", function(self)
 		clearTierBurst(self)
 		setHeartbeat(self, false)
@@ -608,11 +622,14 @@ function addon:SetResourceNumber(frame, amount, format, color)
 		layer:SetAllPoints()
 		layer:SetFrameLevel(frame.waveLayer:GetFrameLevel() + 1)
 		text = layer:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		text:SetPoint("CENTER")
 		text:SetShadowOffset(1, -1)
 		frame.resourceNumber = text
 	end
 	local db = self.db
+	if frame.resourceNumberPinned ~= db.pinToPRD then
+		frame.resourceNumberPinned = db.pinToPRD
+		positionResourceNumber(frame)
+	end
 	if frame.resourceNumberFont ~= db.resourceNumberFont or frame.resourceNumberSize ~= db.resourceNumberSize then
 		local path = self.resourceNumberFontPaths[db.resourceNumberFont]
 		if text:SetFont(path, db.resourceNumberSize, "") == false then
@@ -625,8 +642,8 @@ function addon:SetResourceNumber(frame, amount, format, color)
 		frame.resourceNumberShadow = db.resourceNumberShadow
 	end
 	local r, g, b = unpack(color)
-	text:SetTextColor(0.54 + 0.46 * r, 0.54 + 0.46 * g, 0.54 + 0.46 * b)
-	text:SetAlpha(db.opacity)
+	text:SetTextColor(0.25 + 0.75 * r, 0.25 + 0.75 * g, 0.25 + 0.75 * b)
+	text:SetAlpha(0.88 * db.opacity)
 	-- Let the game's font string render a protected number without reading it from Lua.
 	text:SetFormattedText(format, amount)
 	text:Show()
