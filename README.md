@@ -41,4 +41,6 @@ python scripts/build.py
 
 Run `python scripts/generate_textures.py` to regenerate the bundled effect textures after editing their shapes.
 
-The release ZIP is written to `dist/ResourceGlow-<version>.zip`. Development scripts and Git files are excluded from the package. GitHub Actions checks changes, verifies tagged versions, and builds the same deterministic archive. To enable CurseForge uploads after the project is approved, add the numeric project ID as the repository Actions variable `CURSEFORGE_PROJECT_ID` and add an author API token as the `CF_API_TOKEN` Actions secret. Disable CurseForge's native automatic packager to prevent duplicate files.
+GitHub Actions checks changes and builds the same archive as `scripts/build.py`. Add the numeric CurseForge project ID as the repository Actions variable `CURSEFORGE_PROJECT_ID` and an author API token as the `CF_API_TOKEN` Actions secret. Keep CurseForge's native packager disabled to avoid duplicate uploads.
+
+Push a `vX.Y.Z` tag matching the TOC and changelog to publish to CurseForge. Branch pushes and manual runs validate and package without publishing. Check the Actions run and CurseForge's Files page for the upload and review status.

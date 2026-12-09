@@ -2,7 +2,7 @@
 ## Title: ResourceGlow
 ## Notes: An animated resource glow with optional ability-cost bursts.
 ## Author: colorcrate
-## Version: 0.4.21
+## Version: 0.4.22
 ## IconTexture: Interface\AddOns\ResourceGlow\Media\Icon.tga
 ## SavedVariables: ResourceGlowDB
 

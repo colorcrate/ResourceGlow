@@ -1,4 +1,4 @@
-local addonName, addon = ...
+local _, addon = ...
 
 local function label(parent, text, x, y, font)
 	local region = parent:CreateFontString(nil, "ARTWORK", font or "GameFontNormal")
@@ -471,12 +471,7 @@ function addon:CreateOptions()
 		self:RefreshOptions()
 		self:UpdateState()
 	end)
-	local categoryName = "ResourceGlow"
-	local icon = C_AddOns.GetAddOnMetadata(addonName, "IconTexture")
-	if icon and icon ~= "" then
-		categoryName = ("ResourceGlow  |T%s:16:16|t"):format(icon)
-	end
-	self.optionsCategory = Settings.RegisterCanvasLayoutCategory(panel, categoryName)
+	self.optionsCategory = Settings.RegisterCanvasLayoutCategory(panel, "ResourceGlow")
 	Settings.RegisterAddOnCategory(self.optionsCategory)
 
 	local profiles = CreateFrame("Frame", nil, UIParent)

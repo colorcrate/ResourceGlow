@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.22
+
+- bugfix: The ResourceGlow icon appears in Esc > AddOns, where you enable or disable addons. The options sidebar uses the plain addon name.
+
 ## 0.4.21
 
 - Added a blue arc icon beside ResourceGlow in the AddOns menu and settings sidebar.
