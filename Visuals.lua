@@ -23,15 +23,10 @@ local tiers = {
 	[3] = { waveRate = 0.87, glow = 0.83, body = 0.92, interval = 0.105, life = 1.72, moteAlpha = 1.00 },
 }
 local minFill = 0.12
-local glowGrid, glowTile, glowFrames = 8, 128, 16
+local glowColumns, glowRows = 32, 16
+local glowTileWidth, glowTileHeight = 64, 128
+local glowFrames, glowFramesPerBeat = 128, 16
 local glowBaseCrop = 0.27 -- A flat base starts above the rounded section of the artwork.
--- Each join pairs similar silhouettes in the original and reflected sequences.
-local reflectedJoins = {
-	[0] = { [4] = 13, [5] = 14, [12] = 5, [13] = 6 },
-	[1] = { [4] = 14, [5] = 14, [12] = 6, [13] = 6 },
-	[2] = { [5] = 14, [12] = 7, [13] = 6 },
-	[3] = { [1] = 1, [6] = 13, [12] = 7, [13] = 6 },
-}
 addon.tierLabels = { [0] = "Idle", "33%", "66%", "100%" }
 local previewSecondsPerTier = 2.5
 local waveDuration, waveSpacing = 0.48, 0.085
@@ -64,41 +59,31 @@ local function place(region, frame, direction, cross, position, width, length)
 	end
 end
 
-local function setAtlasCell(texture, coords, cell, columns, rows, tileSize, crop, reflected)
+local function setAtlasCell(texture, coords, cell, columns, rows, tileWidth, tileHeight, crop)
 	-- Sample the center of the outer texels so the next tile never bleeds into the crest.
-	local inset = 0.5 / tileSize
-	local left = (cell % columns + inset) / columns
-	local top = (math.floor(cell / columns) + inset) / rows
-	local width = (1 - 2 * inset) / columns
-	local height = (1 - 2 * inset - crop) / rows
-	if reflected then left, width = left + width, -width end
+	local insetX, insetY = 0.5 / tileWidth, 0.5 / tileHeight
+	local left = (cell % columns + insetX) / columns
+	local top = (math.floor(cell / columns) + insetY) / rows
+	local width = (1 - 2 * insetX) / columns
+	local height = (1 - 2 * insetY - crop) / rows
 	texture:SetTexCoord(left + coords[1] * width, top + coords[2] * height,
 		left + coords[3] * width, top + coords[4] * height,
 		left + coords[5] * width, top + coords[6] * height,
 		left + coords[7] * width, top + coords[8] * height)
 end
 
-local function setGlowCell(frame, texture, cell, reflected)
-	setAtlasCell(texture, frame.direction.coords, cell, glowGrid, glowGrid, glowTile, frame.baseCrop, reflected)
+local function setGlowCell(frame, texture, cell)
+	setAtlasCell(texture, frame.direction.coords, cell, glowColumns, glowRows, glowTileWidth, glowTileHeight, frame.baseCrop)
 end
 
 local function setBoltCell(mote, direction)
-	setAtlasCell(mote.texture, direction.coords, mote.variant or 0, 8, 4, 64, 0)
+	setAtlasCell(mote.texture, direction.coords, mote.variant or 0, 8, 4, 64, 64, 0)
 end
 
 local function random(frame)
 	-- A private random sequence keeps the displays independent.
 	frame.randomState = (frame.randomState * 16807) % 2147483647
 	return frame.randomState / 2147483647
-end
-
-local function chooseNextPose(frame)
-	local join = reflectedJoins[frame.currentTier][frame.waveFrame]
-	if join and frame.waveJoinDelay == 0 and random(frame) < 0.48 then
-		frame.nextWaveFrame, frame.nextWaveReflected = join, not frame.waveReflected
-	else
-		frame.nextWaveFrame, frame.nextWaveReflected = (frame.waveFrame + 1) % glowFrames, frame.waveReflected
-	end
 end
 
 local function animateField(frame, direction, tier, elapsed, across, along)
@@ -112,27 +97,21 @@ local function animateField(frame, direction, tier, elapsed, across, along)
 		place(frame.gradient, frame, direction, 0, along * (fill - 1) * 0.5 * direction.sign, across, along * fill)
 	end
 
-	-- Both orientations advance normally. A matched pose can redirect the next section of the flame.
-	if not frame.nextWaveFrame then chooseNextPose(frame) end
-	local blend = frame.waveBlend + math.min(elapsed, 0.25) * tier.waveRate * frame.style.speed * glowFrames
-	while blend >= 1 do
-		blend = blend - 1
-		if frame.waveReflected ~= frame.nextWaveReflected then
-			frame.waveJoinDelay = 3
-		elseif frame.waveJoinDelay > 0 then
-			frame.waveJoinDelay = frame.waveJoinDelay - 1
-		end
-		frame.waveFrame, frame.waveReflected = frame.nextWaveFrame, frame.nextWaveReflected
-		chooseNextPose(frame)
+	-- Keep the original frame cadence while playing all eight beats of the longer sequence.
+	local blend = frame.waveBlend + math.min(elapsed, 0.25) * tier.waveRate * frame.style.speed * glowFramesPerBeat
+	local advance = math.floor(blend)
+	if advance > 0 then
+		blend = blend - advance
+		frame.waveFrame = (frame.waveFrame + advance) % glowFrames
 		frame.glowCellsDirty = true
 	end
 	frame.waveBlend = blend
 	if frame.glowCellsDirty then
 		frame.glowCellsDirty = false
 		local offset = frame.currentTier * glowFrames
-		setGlowCell(frame, frame.field, offset + frame.waveFrame, frame.waveReflected)
-		setGlowCell(frame, frame.nextField, offset + frame.nextWaveFrame, frame.nextWaveReflected)
-		setGlowCell(frame, frame.burstFlash, offset + frame.waveFrame, frame.waveReflected)
+		setGlowCell(frame, frame.field, offset + frame.waveFrame)
+		setGlowCell(frame, frame.nextField, offset + (frame.waveFrame + 1) % glowFrames)
+		setGlowCell(frame, frame.burstFlash, offset + frame.waveFrame)
 	end
 	frame.field:SetAlpha(tier.glow * (1 - blend))
 	frame.nextField:SetAlpha(tier.glow * blend)
@@ -550,7 +529,7 @@ local function createVisual(parent)
 	local frame = CreateFrame("Frame", nil, parent)
 	frame.randomState = math.random(1, 2147483646)
 	frame.time, frame.waveBlend = 0, 0
-	frame.waveFrame, frame.waveReflected, frame.waveJoinDelay = math.floor(random(frame) * glowFrames), false, 0
+	frame.waveFrame = math.floor(random(frame) * glowFrames)
 	local layers = CreateFrame("Frame", nil, frame)
 	layers:SetAllPoints()
 	frame.layers = layers
@@ -610,7 +589,7 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	if previousTier ~= tier then
 		local body = tiers[tier].body
 		frame.body:SetAlpha(body * (1 - body / 6))
-		frame.nextWaveFrame, frame.glowCellsDirty = nil, true
+		frame.glowCellsDirty = true
 	end
 	if frame == self.preview then
 		if not self.db.burstsEnabled or frame.powerType ~= powerType then
@@ -651,7 +630,7 @@ function addon:SetGlowState(frame, direction, powerType, color, tier, opacity, f
 	local r, g, b = unpack(color)
 	frame.glowCellsDirty = true
 	-- Keep the pigment behind the additive crossfade steady. Fading two BLEND layers lowers their combined opacity.
-	setAtlasCell(frame.body, orientation.coords, 0, 1, 1, 128, baseCrop)
+	setAtlasCell(frame.body, orientation.coords, 0, 1, 1, 128, 128, baseCrop)
 	frame.body:SetVertexColor(0.57 * r, 0.57 * g, 0.57 * b)
 	frame.field:SetVertexColor(r, g, b)
 	frame.nextField:SetVertexColor(r, g, b)

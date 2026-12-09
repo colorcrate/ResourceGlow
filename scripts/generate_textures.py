@@ -11,7 +11,9 @@ from pathlib import Path
 
 MEDIA = Path(__file__).resolve().parents[1] / "Media"
 Point = tuple[float, float]
-GLOW_GRID, GLOW_SIZE, GLOW_FRAME_COUNT = 8, 128, 16
+GLOW_COLUMNS, GLOW_ROWS = 32, 16
+GLOW_WIDTH, GLOW_HEIGHT = 64, 128
+GLOW_FRAME_COUNT, GLOW_BODY_SAMPLES = 128, 16
 GLOW_MOTION = (
     (0.024, 0.10, 0.00),
     (0.054, 0.18, 0.00),
@@ -47,44 +49,62 @@ def smoothstep(start: float, end: float, value: float) -> float:
     return t * t * (3.0 - 2.0 * t)
 
 
-def glow_alpha(x: float, y: float, phase: float, tier: int) -> float:
+def glow_alpha(x: float, y: float, phases: tuple[float, float, float, float], tier: int) -> float:
     """A tapered plume with a soft lip below the pinned base and room above the crest."""
+    flow, counterflow, turbulence_phase, bend = phases
     base = 0.27
     height = max(0.0, (y - base) / (1.0 - base))
     foot = smoothstep(0.0, base, y)
     taper = (0.40 + 0.60 * foot) * (1.0 - 0.59 * smoothstep(0.04, 0.93, height))
-    lean = 0.095 * math.sin(phase - height * 3.5) * smoothstep(0.07, 0.72, height)
+    lean = 0.095 * math.sin(bend - height * 3.5) * smoothstep(0.07, 0.72, height)
     distance = abs(x - lean) / taper
     plume = max(0.0, 1.0 - distance * distance) ** 1.65
     wave_height, contrast, turbulence = GLOW_MOTION[tier]
-    wave = wave_height * (math.sin(phase + x * 5.2) + 0.33 * math.sin(2.0 * phase - x * 8.1))
-    wave += turbulence * math.sin(3.0 * phase + x * 13.0)
+    wave = wave_height * (math.sin(flow + x * 5.2) + 0.33 * math.sin(counterflow - x * 8.1))
+    wave += turbulence * math.sin(turbulence_phase + x * 13.0)
     crest = height - wave * smoothstep(0.12, 0.66, height)
     lift = foot * (1.0 - smoothstep(0.11, 0.94, crest))
-    bands = contrast * (math.sin(phase + x * 5.4 + height * 3.5)
-                        + 0.37 * math.sin(2.0 * phase - x * 8.2 + height * 7.0))
+    bands = contrast * (math.sin(flow + x * 5.4 + height * 3.5)
+                        + 0.37 * math.sin(counterflow - x * 8.2 + height * 7.0))
     density = 0.84 + bands * smoothstep(0.08, 0.48, height)
     edge = 1.0 - smoothstep(0.59, 0.93, height)
     return min(1.0, plume * lift * density * edge * (1.0 + 0.11 * tier))
 
 
+@lru_cache(maxsize=GLOW_FRAME_COUNT)
+def glow_pose(step: int) -> tuple[float, float, float, float]:
+    """Let the ripples and bend drift apart, then meet smoothly at the loop seam."""
+    angle = math.tau * step / GLOW_FRAME_COUNT
+    # Integer cycle counts close the loop. The slow offsets vary the pace without reversing it.
+    return (
+        8 * angle + 0.60 * math.sin(3 * angle + 0.3) + 0.23 * math.sin(5 * angle - 1.1),
+        15 * angle + 0.55 * math.sin(2 * angle + 1.7) + 0.82,
+        23 * angle + 0.35 * math.sin(4 * angle - 0.8) + 1.5,
+        7 * angle + 0.52 * math.sin(2 * angle - 0.5),
+    )
+
+
 def glow_atlas_alpha(column: int, row: int) -> float:
-    tile_row, y = divmod(row, GLOW_SIZE)
-    tile_column, x = divmod(column, GLOW_SIZE)
+    tile_row, y = divmod(row, GLOW_HEIGHT)
+    tile_column, x = divmod(column, GLOW_WIDTH)
     # TGA rows start at the bottom. Animation frames start at the top left.
-    frame = (GLOW_GRID - tile_row - 1) * GLOW_GRID + tile_column
+    frame = (GLOW_ROWS - tile_row - 1) * GLOW_COLUMNS + tile_column
     tier, step = divmod(frame, GLOW_FRAME_COUNT)
-    phase = math.tau * step / GLOW_FRAME_COUNT
-    return glow_alpha(2.0 * x / (GLOW_SIZE - 1) - 1.0, y / (GLOW_SIZE - 1), phase, tier)
+    return glow_alpha(2.0 * x / (GLOW_WIDTH - 1) - 1.0, y / (GLOW_HEIGHT - 1), glow_pose(step), tier)
+
+
+GLOW_BODY_POSES = tuple((phase, 2 * phase, 3 * phase, phase) for phase in (
+    math.tau * step / GLOW_BODY_SAMPLES for step in range(GLOW_BODY_SAMPLES)
+))
 
 
 def glow_body_alpha(x: float, y: float) -> float:
     """Average the original full-power poses and their reflections for a steady pigment layer."""
     return sum(
-        glow_alpha(side, y, math.tau * step / GLOW_FRAME_COUNT, 3)
+        glow_alpha(side, y, phases, 3)
         for side in (x, -x)
-        for step in range(GLOW_FRAME_COUNT)
-    ) / (2 * GLOW_FRAME_COUNT)
+        for phases in GLOW_BODY_POSES
+    ) / (2 * GLOW_BODY_SAMPLES)
 
 
 def ember_alpha(x: float, y: float) -> float:
@@ -187,7 +207,7 @@ def write_texture(name: str, width: int, height: int, alpha: Callable[[float, fl
 
 if __name__ == "__main__":
     MEDIA.mkdir(exist_ok=True)
-    write_tga("Glow.tga", GLOW_GRID * GLOW_SIZE, GLOW_GRID * GLOW_SIZE, glow_atlas_alpha)
+    write_tga("Glow.tga", GLOW_COLUMNS * GLOW_WIDTH, GLOW_ROWS * GLOW_HEIGHT, glow_atlas_alpha)
     write_texture("GlowBody.tga", 128, 128, glow_body_alpha)
     write_texture("Ember.tga", 32, 32, ember_alpha)
     write_texture("Star.tga", 64, 64, star_alpha)

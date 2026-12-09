@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.24
+
+- bugfix: The flame flows continuously through a longer sequence at its usual pace.
+
 ## 0.4.23
 
 - Added width and height sliders alongside the numeric fields. Both update the glow as you adjust them.
