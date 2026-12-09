@@ -62,47 +62,80 @@ local function settingDropdown(panel, key, choices, width, x, y, name, getValue,
 	return control
 end
 
-local function sizeInput(panel, axis, x, y)
-	local control = input(panel, 52, x, y)
-	control:SetNumeric(true)
-	control:SetMaxLetters(4)
-	control:SetScript("OnTextChanged", function(self, userInput)
-		if not userInput then return end
-		local size = tonumber(self:GetText())
-		if size and size == addon:ClampSize(axis, size) then
-			addon.db[addon:GetSizeSetting(axis)] = size
-			addon:ApplyPosition()
-		end
-	end)
-	control:SetScript("OnEditFocusLost", function(self)
-		local setting = addon:GetSizeSetting(axis)
-		local size = tonumber(self:GetText()) or addon.db[setting]
-		addon.db[setting] = addon:ClampSize(axis, size)
-		addon:ApplyPosition()
-		self:SetText(tostring(addon.db[setting]))
-	end)
+local function slider(parent, x, y, minValue, maxValue)
+	local control = CreateFrame("Slider", nil, parent, "UISliderTemplate")
+	control:SetSize(168, 17)
+	control:SetPoint("TOPLEFT", x, y)
+	control:SetMinMaxValues(minValue, maxValue)
+	control:SetValueStep(1)
+	control:SetObeyStepOnDrag(true)
 	return control
 end
 
+local function createSizeControls(panel, axis, name, y)
+	label(panel, name, 16, y - 6)
+	local track = slider(panel, 118, y - 3, addon.minSize, addon.maxSize[axis])
+	local control = input(panel, 52, 300, y)
+	control:SetNumeric(true)
+	control:SetMaxLetters(4)
+	local function canEdit()
+		return axis ~= "width" or not addon.db.pinToPRD
+	end
+	local function saveSize(size)
+		local setting = addon:GetSizeSetting(axis)
+		if size ~= addon.db[setting] then
+			addon.db[setting] = size
+			addon:ApplyPosition()
+		end
+	end
+	track:SetScript("OnValueChanged", function(_, value, userInput)
+		if not userInput or not canEdit() then return end
+		local size = addon:ClampSize(axis, value)
+		saveSize(size)
+		control:SetText(tostring(size))
+	end)
+	control:SetScript("OnTextChanged", function(self, userInput)
+		if not userInput or not canEdit() then return end
+		local size = tonumber(self:GetText())
+		if size and size == addon:ClampSize(axis, size) then
+			saveSize(size)
+			track:SetValue(size)
+		end
+	end)
+	control:SetScript("OnEditFocusLost", function(self)
+		local size = addon.db[addon:GetSizeSetting(axis)]
+		if canEdit() then
+			size = addon:ClampSize(axis, tonumber(self:GetText()) or size)
+			saveSize(size)
+		end
+		track:SetValue(size)
+		self:SetText(tostring(size))
+	end)
+	return function()
+		local size = addon.db[addon:GetSizeSetting(axis)]
+		local editable = canEdit()
+		track:SetValue(size)
+		control:SetText(tostring(size))
+		track:SetEnabled(editable)
+		track:SetAlpha(editable and 1 or 0.45)
+		control:SetEnabled(editable)
+	end
+end
+
 local function createOpacitySlider(panel)
-	label(panel, "Opacity", 16, -172)
-	local slider = CreateFrame("Slider", nil, panel, "UISliderTemplate")
-	slider:SetSize(168, 17)
-	slider:SetPoint("TOPLEFT", 118, -167)
-	slider:SetMinMaxValues(0, 100)
-	slider:SetValueStep(1)
-	slider:SetObeyStepOnDrag(true)
-	local valueText = label(panel, "", 300, -172, "GameFontHighlightSmall")
+	label(panel, "Opacity", 16, -179)
+	local track = slider(panel, 118, -176, 0, 100)
+	local valueText = label(panel, "", 300, -179, "GameFontHighlightSmall")
 	local function showValue(value)
 		valueText:SetText(("%d%%"):format(value))
 	end
 	local function refresh()
 		local value = math.floor(addon.db.opacity * 100 + 0.5)
-		slider:SetValue(value)
+		track:SetValue(value)
 		showValue(value)
 	end
 	refresh()
-	slider:SetScript("OnValueChanged", function(_, value)
+	track:SetScript("OnValueChanged", function(_, value)
 		value = math.floor(value + 0.5)
 		showValue(value)
 		if value ~= math.floor(addon.db.opacity * 100 + 0.5) then
@@ -114,7 +147,7 @@ local function createOpacitySlider(panel)
 end
 
 local function createColorPicker(panel)
-	label(panel, "Glow color", 16, -205)
+	label(panel, "Glow color", 16, -209)
 	local picker, reset, swatch
 	local function refresh()
 		local color = addon.db.color
@@ -130,7 +163,7 @@ local function createColorPicker(panel)
 		refresh()
 		addon:UpdateState()
 	end
-	picker = button(panel, "Choose color", 104, 118, -199, function()
+	picker = button(panel, "Choose color", 104, 118, -203, function()
 		if not ColorPickerFrame then C_AddOns.LoadAddOn("Blizzard_ColorPicker") end
 		local nativePicker = ColorPickerFrame
 		if not nativePicker then
@@ -154,7 +187,7 @@ local function createColorPicker(panel)
 	swatch = panel:CreateTexture(nil, "ARTWORK")
 	swatch:SetSize(14, 14)
 	swatch:SetPoint("RIGHT", picker, "LEFT", -5, 0)
-	reset = button(panel, "Use resource color", 132, 230, -199, function() setColor(nil) end)
+	reset = button(panel, "Use resource color", 132, 230, -203, function() setColor(nil) end)
 	refresh()
 	return refresh
 end
@@ -202,14 +235,12 @@ end
 
 local function createAppearance(panel)
 	label(panel, "Appearance", 16, -16, "GameFontNormalLarge")
-	label(panel, "Glow direction", 16, -62)
-	local direction = settingDropdown(panel, "direction", addon.directions, 124, 118, -56, "Select direction")
-	label(panel, "Show glow", 16, -98)
-	local display = settingDropdown(panel, "displayMode", addon.displayModes, 242, 118, -92, "Select display rule")
-	label(panel, "Width", 16, -138)
-	local width = sizeInput(panel, "width", 70, -132)
-	label(panel, "Height", 146, -138)
-	local height = sizeInput(panel, "height", 204, -132)
+	label(panel, "Glow direction", 16, -59)
+	local direction = settingDropdown(panel, "direction", addon.directions, 124, 118, -53, "Select direction")
+	label(panel, "Show glow", 16, -89)
+	local display = settingDropdown(panel, "displayMode", addon.displayModes, 242, 118, -83, "Select display rule")
+	local refreshWidth = createSizeControls(panel, "width", "Width", -113)
+	local refreshHeight = createSizeControls(panel, "height", "Height", -143)
 	local refreshOpacity = createOpacitySlider(panel)
 	local refreshColor = createColorPicker(panel)
 	label(panel, "Shape", 16, -239)
@@ -238,11 +269,10 @@ local function createAppearance(panel)
 		direction:GenerateMenu()
 		display:GenerateMenu()
 		shape:GenerateMenu()
-		width:SetText(tostring(addon.db.width))
-		height:SetText(tostring(addon.db[addon:GetSizeSetting("height")]))
+		refreshWidth()
+		refreshHeight()
 		refreshOpacity()
 		refreshColor()
-		if addon.db.pinToPRD then width:Disable() else width:Enable() end
 		resizePreview()
 	end
 end

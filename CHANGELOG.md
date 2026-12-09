@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.23
+
+- Added width and height sliders alongside the numeric fields. Both update the glow as you adjust them.
+
 ## 0.4.22
 
 - bugfix: The ResourceGlow icon appears in Esc > AddOns, where you enable or disable addons. The options sidebar uses the plain addon name.
