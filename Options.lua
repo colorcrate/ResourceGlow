@@ -159,18 +159,21 @@ local function createColorPicker(panel)
 end
 
 local function createPreviewButtons(holder)
-	local choices = { "Cycle", addon.tierLabels[0], addon.tierLabels[1], addon.tierLabels[2], addon.tierLabels[3] }
+	local choices = {
+		{ "Cycle" }, { addon.tierLabels[0], 0 }, { addon.tierLabels[1], 1 },
+		{ addon.tierLabels[2], 2 }, { "90%", 2, 0.90 }, { addon.tierLabels[3], 3 },
+	}
 	local buttons = {}
 	local function selectButton(index)
 		for buttonIndex, control in ipairs(buttons) do
 			if buttonIndex == index then control:LockHighlight() else control:UnlockHighlight() end
 		end
 	end
-	for index, text in ipairs(choices) do
-		local choice = index
-		local control = button(holder, text, 36, 0, -7, function()
-			selectButton(choice)
-			if choice == 1 then addon:SetPreviewMode(nil) else addon:SetPreviewMode(choice - 2) end
+	for index, choice in ipairs(choices) do
+		local choiceIndex = index
+		local control = button(holder, choice[1], 36, 0, -7, function()
+			selectButton(choiceIndex)
+			addon:SetPreviewMode(choice[2], choice[3])
 		end)
 		control:SetNormalFontObject(GameFontNormalSmall)
 		control:SetHighlightFontObject(GameFontHighlightSmall)
@@ -184,9 +187,10 @@ local function createPreviewButtons(holder)
 	end
 	local function resize()
 		local width = holder:GetWidth()
-		if width <= 12 then return end
-		local tierWidth = math.floor((width - 12) / 5.25)
-		buttons[1]:SetWidth(width - 12 - tierWidth * 4)
+		local gaps = (#buttons - 1) * 3
+		if width <= gaps then return end
+		local tierWidth = math.floor((width - gaps) / (#buttons + 0.25))
+		buttons[1]:SetWidth(width - gaps - tierWidth * (#buttons - 1))
 		for index = 2, #buttons do buttons[index]:SetWidth(tierWidth) end
 		addon:ResizePreview()
 	end

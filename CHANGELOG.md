@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.4.17
+
+- Added a 90% preview button for comparing near-full power with 100%.
+
 ## 0.4.16
 
 - Full power has more particles and a faint heartbeat arc during combat.

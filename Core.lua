@@ -324,7 +324,8 @@ function addon:UpdateState()
 	end
 	if previewVisible then
 		local tier = self.preview.tier or 0
-		self:SetGlowState(self.preview, self.db.direction, powerType, color, tier, self.db.opacity, self.powerThresholds[tier], shape)
+		local fraction = self.preview.fraction or self.powerThresholds[tier]
+		self:SetGlowState(self.preview, self.db.direction, powerType, color, tier, self.db.opacity, fraction, shape)
 		local status = shown and "Glow is visible in the world" or "Hidden in the world by display rule"
 		if not prdReady then status = "Waiting for Personal Resource Display" end
 		if self.db.opacity == 0 then status = "Hidden at 0% opacity" end

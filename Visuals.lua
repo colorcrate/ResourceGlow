@@ -794,13 +794,14 @@ function addon:CreateGlowPreview(holder)
 	overlay:SetFrameLevel(preview.waveLayer:GetFrameLevel() + 1)
 	local tierText = overlay:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	tierText:SetPoint("TOPRIGHT", -8, -8)
-	function preview:SetTier(tier)
+	function preview:SetTier(tier, fraction)
 		self.tier = tier
-		tierText:SetText(addon.tierLabels[tier])
+		self.fraction = fraction or addon.powerThresholds[tier]
+		tierText:SetText(fraction and ("%d%%"):format(math.floor(fraction * 100 + 0.5)) or addon.tierLabels[tier])
 	end
 	local function resetCycle()
 		preview.tierElapsed = 0
-		preview:SetTier(preview.heldTier or 0)
+		preview:SetTier(preview.heldTier or 0, preview.heldFraction)
 	end
 	resetCycle()
 	preview:HookScript("OnHide", resetCycle)
@@ -813,16 +814,16 @@ function addon:CreateGlowPreview(holder)
 			frame.tierElapsed = frame.tierElapsed % previewSecondsPerTier
 			frame:SetTier(((frame.tier or 0) + steps) % 4)
 			self:SetGlowState(frame, self.db.direction, frame.powerType, frame.color, frame.tier, frame.opacity,
-				self.powerThresholds[frame.tier], self:GetGlowShape())
+				frame.fraction, self:GetGlowShape())
 		end
 	end)
 	self.preview = preview
 end
 
-function addon:SetPreviewMode(heldTier)
+function addon:SetPreviewMode(heldTier, heldFraction)
 	local preview = self.preview
-	preview.heldTier, preview.tierElapsed = heldTier, 0
-	if heldTier ~= nil then preview:SetTier(heldTier) end
+	preview.heldTier, preview.heldFraction, preview.tierElapsed = heldTier, heldFraction, 0
+	preview:SetTier(heldTier or preview.tier, heldFraction)
 	self:UpdateState()
 end
 
