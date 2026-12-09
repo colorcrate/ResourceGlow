@@ -36,6 +36,8 @@ addon.tierLabels = { [0] = "Idle", "33%", "66%", "100%" }
 local previewSecondsPerTier = 2.5
 local waveDuration, waveSpacing = 0.48, 0.085
 local burstFlash = { 0.12, 0.18, 0.24 }
+local burstSparkleCounts = { 5, 7, 9 }
+local burstSparkleLife = { [0] = 1.12, [1] = 0.84 } -- Mana lingers and Rage flashes quickly.
 local burstSampleInterval = 0.05
 local fullPowerReach = 1.28
 local heartbeatPeriod, heartbeatDuration, heartbeatGap = 1.15, 0.34, 0.16
@@ -302,10 +304,67 @@ local function styleMotes(motes, orientation, style, styleChanged, color)
 	end
 end
 
+local function clearBurstSparkles(sparkles)
+	if not sparkles then return end
+	for _, sparkle in ipairs(sparkles) do
+		if sparkle.visible then
+			sparkle.visible = false
+			sparkle.texture:SetAlpha(0)
+		end
+	end
+end
+
+local function prepareBurstSparkles(frame, parent, sparkles, tier)
+	sparkles = sparkles or {}
+	clearBurstSparkles(sparkles)
+	local lifeScale = burstSparkleLife[frame.powerType] or 1
+	local r, g, b = unpack(frame.color)
+	for index = 1, burstSparkleCounts[tier] do
+		local sparkle = sparkles[index]
+		if not sparkle then
+			sparkle = { texture = lightTexture(parent, "OVERLAY", "Star.tga") }
+			sparkles[index] = sparkle
+		end
+		sparkle.delay = (index - 1) * 0.008 + random(frame) * 0.055
+		sparkle.life = (0.17 + random(frame) * 0.15) * lifeScale
+		sparkle.origin = (random(frame) - 0.5) * 0.16
+		sparkle.spread = (random(frame) - 0.5) * 0.76
+		sparkle.reach = 0.24 + 0.13 * tier + random(frame) * 0.24
+		sparkle.size = 4.6 + 0.65 * tier + random(frame) * 5
+		sparkle.brightness = 0.70 + random(frame) * 0.30
+		sparkle.twinkle = random(frame) * math.pi * 2
+		sparkle.texture:SetVertexColor(0.61 + 0.39 * r, 0.61 + 0.39 * g, 0.61 + 0.39 * b)
+	end
+	return sparkles
+end
+
+local function drawBurstSparkles(sparkles, tier, elapsed, frame, direction, across, along)
+	local sizeScale = math.min(1, math.min(across, along) / 88)
+	for index = 1, burstSparkleCounts[tier] do
+		local sparkle = sparkles[index]
+		local age = (elapsed - sparkle.delay) / sparkle.life
+		if age > 0 and age < 1 then
+			local travel = 1 - (1 - age) ^ 1.65
+			local size = sparkle.size * sizeScale
+			local cross = (sparkle.origin + sparkle.spread * travel) * (across - size)
+			local rise = size * 0.5 + along * sparkle.reach * travel
+			local twinkle = 0.66 + 0.34 * math.abs(math.sin(sparkle.twinkle + age * 9))
+			local alpha = sparkle.brightness * math.min(1, age * 11) * (1 - age) ^ 1.25 * twinkle
+			place(sparkle.texture, frame, direction, cross, (rise - along * 0.5) * direction.sign, size, size)
+			sparkle.texture:SetAlpha(alpha)
+			sparkle.visible = true
+		elseif sparkle.visible then
+			sparkle.visible = false
+			sparkle.texture:SetAlpha(0)
+		end
+	end
+end
+
 local function clearTierBurst(frame)
 	frame.burstStart = nil
 	frame.burstFlash:SetAlpha(0)
 	for _, texture in ipairs(frame.waves) do texture:SetAlpha(0) end
+	clearBurstSparkles(frame.burstSparkles)
 end
 
 local function styleWaves(waves, coords, r, g, b)
@@ -318,6 +377,7 @@ end
 local function startTierBurst(frame, tier)
 	clearTierBurst(frame)
 	frame.burstTier, frame.burstStart = tier, frame.time
+	frame.burstSparkles = prepareBurstSparkles(frame, frame.waveLayer, frame.burstSparkles, tier)
 end
 
 local function drawWave(texture, age, frame, direction, across, along, scale, brightness)
@@ -377,6 +437,7 @@ local function animateTierBurst(frame, direction, across, along)
 	local fade = (1 - progress) ^ 1.6 * math.min(1, progress * 12)
 	frame.burstFlash:SetAlpha(burstFlash[tier] * fade * (1 - progress))
 	drawWaves(frame.waves, tier, elapsed, frame, direction, across, along)
+	drawBurstSparkles(frame.burstSparkles, tier, elapsed, frame, direction, across, along)
 end
 
 local function clearNativeBursts(root)
@@ -418,6 +479,7 @@ local function sampleNativeBurst(frame, track, powerType)
 	pulse.before:SetAlpha(previousBelow)
 	pulse.now:SetAlpha(currentTier)
 	styleWaves(pulse.waves, frame.direction.coords, unpack(frame.color))
+	pulse.sparkles = prepareBurstSparkles(frame, pulse.now, pulse.sparkles, track.tier)
 	for _, texture in ipairs(pulse.waves) do
 		texture:SetAlpha(0)
 	end
@@ -442,6 +504,7 @@ local function animateNativeBursts(frame, direction, across, along)
 						pulse.before:Hide()
 					else
 						drawWaves(pulse.waves, tier, age, frame, direction, across, along)
+						drawBurstSparkles(pulse.sparkles, tier, age, frame, direction, across, along)
 					end
 				end
 			end
